@@ -75,10 +75,8 @@ def fetch_event_details(event_url: str, session) -> dict | None:
                 return None
 
             event_data = parse_event(response.text)
-            if event_data.get("message_id"):
-                return event_data
-            else:
-                logger.warning(f"Не удалось извлечь message_id из {event_url}")
+
+            return event_data
         except requests.RequestException as e:
             logger.warning(
                 f"Попытка {attempt + 1}/{3} для {event_url} ошибка: {e}"
