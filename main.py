@@ -99,7 +99,7 @@ async def tasks(payload: dict):
     request_session.proxies.update(
         {"http": "http://zqWPwa8t:KhRH5Sq1@85.142.81.192:63356"}
     )
-    event_url =  urljoin("https://e-disclosure.ru/portal/event.aspx?EventId=3vJiWeF4QkC8D7R8aoAMmw-B-B", payload.get("pseudo_guid"))
+    event_url =  urljoin("https://e-disclosure.ru/portal/event.aspx?EventId=", payload.get("pseudo_guid"))
     print(event_url)
     event_data =  fetch_event_details(event_url=event_url, session=request_session)
     print(event_data)
