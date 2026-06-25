@@ -117,6 +117,10 @@ async def tasks(payload: dict):
         event_url,
         impersonate="chrome136",
     )
+    print(event.status_code)
+    print(event.url)
+    print(event.cookies)
+    print(event.headers)
     event_data = parse_event(event.text)
     print({**event_data})
 
