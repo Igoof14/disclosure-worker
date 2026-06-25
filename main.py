@@ -1,6 +1,10 @@
-def main():
-    print("Hello from disclosure-parsing-worker!")
+from fastapi import FastAPI
+
+app = FastAPI()
 
 
-if __name__ == "__main__":
-    main()
+@app.post("/pars-payment")
+async def tasks(payload: dict):
+    print(payload)
+
+    return {"ok": True}
