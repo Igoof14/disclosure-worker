@@ -105,18 +105,18 @@ def sort_key(num: str):
 async def tasks(payload: dict):
 
     session = requests.Session()
-    session.proxies.update({"http": "http://zqWPwa8t:KhRH5Sq1@85.142.81.192:63356"})
+    session.proxies.update({"http": "http://zqWPwa8t:KhRH5Sq1@85.142.81.192:63356",
+                            "https": "http://zqWPwa8t:KhRH5Sq1@85.142.81.192:63356"})
 
 
     event_url = (
         "https://e-disclosure.ru/portal/event.aspx?EventId=" + payload["pseudo_guid"]
     )
-    print(event_url)
+    # event_url = "https://e-disclosure.ru/portal/event.aspx?EventId=hs-AIJkE5qEKgPb8jQTAX3g-B-B"
     event = session.get(
         event_url,
-        impersonate="chrome",
+        impersonate="chrome136",
     )
-    print(event.text)
     event_data = parse_event(event.text)
     print({**event_data})
 
