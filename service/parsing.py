@@ -2,46 +2,49 @@ import re
 
 from bs4 import BeautifulSoup
 
-ISIN_RE = re.compile(r"\b[A-Z]{2}[A-Z0-9]{9}[0-9]\b")
-LINE_NUM_RE = re.compile(
-    r"^\s*(\d+(?:\.\d+)*)(?:\.)?\s+",
-    re.MULTILINE,
-)
 
+class HtmlParser:
+    """Достает текст из html."""
 
-def extract_isin(text: str) -> list[str]:
-    """Находит все ISIN-коды в тексте, без дублей, в порядке появления."""
-    if not text:
-        return []
-    return list(dict.fromkeys(ISIN_RE.findall(text)))
+    def __init__(self):
+        """Инициализацию парсера."""
+        pass
 
+    ISIN_RE = re.compile(r"\b[A-Z]{2}[A-Z0-9]{9}[0-9]\b")
 
-def parse_event(html: str) -> dict:
-    soup = BeautifulSoup(html, "html.parser")
+    def extract_isin(self, text: str) -> list[str]:
+        """Находит все ISIN-коды в тексте, без дублей, в порядке появления."""
+        if not text:
+            return []
+        return list(dict.fromkeys(self.ISIN_RE.findall(text)))
 
-    def text(sel):
-        el = soup.select_one(sel)
-        return el.get_text(strip=True) if el else None
+    def parse_event(self, html: str) -> dict:
+        """Парсер."""
+        soup = BeautifulSoup(html, "html.parser")
 
-    published_at = text(".time.left .date")
+        def text(sel):
+            el = soup.select_one(sel)
+            return el.get_text(strip=True) if el else None
 
-    message_id = None
-    id_block = soup.select_one(".event-identifier")
-    if id_block:
-        m = re.search(r"\d+", id_block.get_text())
-        message_id = m.group() if m else None
+        published_at = text(".time.left .date")
 
-    company = text("h2")
-    event_type = text("h4")
+        message_id = None
+        id_block = soup.select_one(".event-identifier")
+        if id_block:
+            m = re.search(r"\d+", id_block.get_text())
+            message_id = m.group() if m else None
 
-    body_div = soup.select_one("#cont_wrap div[style*='pre-wrap']")
-    raw_text = body_div.get_text("\n", strip=True) if body_div else None
+        company = text("h2")
+        event_type = text("h4")
 
-    return {
-        "published_at": published_at,
-        "message_id": message_id,
-        "company": company,
-        "event_type": event_type,
-        "isin_codes": extract_isin(raw_text),
-        "raw_text": raw_text,
-    }
+        body_div = soup.select_one("#cont_wrap div[style*='pre-wrap']")
+        raw_text = body_div.get_text("\n", strip=True) if body_div else None
+
+        return {
+            "published_at": published_at,
+            "message_id": message_id,
+            "company": company,
+            "event_type": event_type,
+            "isin_codes": self.extract_isin(text=raw_text) if raw_text else None,
+            "raw_text": raw_text,
+        }
