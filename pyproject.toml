@@ -11,3 +11,9 @@ dependencies = [
     "google-genai>=2.10.0",
     "uvicorn>=0.49.0",
 ]
+
+[tool.basedpyright]
+include = ["service"]
+exclude = ["**/__pycache__", "**/.venv"]
+typeCheckingMode = "standard"
+pythonVersion = "3.13"
