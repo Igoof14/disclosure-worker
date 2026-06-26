@@ -1,57 +1,34 @@
 import logging
 
-from curl_cffi import requests
 from fastapi import FastAPI
 
+from service.client import DisclosureClient, ProxyRotator
+from service.config import settings
 from service.gemini import LLMService
-from service.parsing import parse_event
+from service.parsing import HtmlParser
+
+logger = logging.getLogger(__name__)
 
 app = FastAPI()
-logger = logging.getLogger(__name__)
-ml_model = LLMService()
-
-session = requests.Session()
-session.proxies.update(
-    {
-        "http": "http://zqWPwa8t:KhRH5Sq1@85.142.81.192:63356",
-        "https": "http://zqWPwa8t:KhRH5Sq1@85.142.81.192:63356",
-    }
-)
+llm = LLMService()
+proxy_rotator = ProxyRotator(settings.proxy_urls)
+client = DisclosureClient()
+parser = HtmlParser()
 
 
 @app.post("/pars-payment")
 async def tasks(payload: dict):
-
+    """Обработчик /pars-payment."""
     event_url = "https://e-disclosure.ru/portal/event.aspx?EventId=" + payload["pseudo_guid"]
-    event = session.get(
-        event_url,
-        impersonate="chrome136",
-    )
+    proxy = proxy_rotator.next_proxy()
 
-    event_data = parse_event(event.text)
-    text = event_data.get("raw_text")
-    result = await ml_model.pars_payment(text)
+    response = await client.get_page(url=event_url, proxy_url=proxy)
+    text = None
+    if isinstance(response, str):
+        text = parser.parse_event(response)
+
+    result = None
+    if text:
+        result = await llm.pars_payment(response)
     print(result)
     return {"ok": True}
-
-
-async def run():
-    event_url = "https://e-disclosure.ru/portal/event.aspx?EventId=wJPQBVpGXkyHQW44qlbO1g-B-B"
-    event = session.get(
-        event_url,
-        impersonate="chrome136",
-    )
-
-    event_data = parse_event(event.text)
-    text = event_data.get("raw_text")
-    result = await ml_model.pars_payment(text)
-    from pprint import pprint
-
-    print(type(result))
-    pprint(result)
-
-
-if __name__ == "__main__":
-    import asyncio
-
-    asyncio.run(run())
