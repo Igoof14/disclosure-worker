@@ -2,23 +2,28 @@ from fastapi import FastAPI
 import logging
 from curl_cffi import requests
 from bs4 import BeautifulSoup
+from gemini import MLmodel
 import re
-import time
-from urllib.parse import urljoin
 
 
 
 app = FastAPI()
 logger = logging.getLogger(__name__)
+ml_model = MLmodel()
+
+session = requests.Session()
+session.proxies.update(
+    {
+        "http": "http://zqWPwa8t:KhRH5Sq1@85.142.81.192:63356",
+        "https": "http://zqWPwa8t:KhRH5Sq1@85.142.81.192:63356",
+    }
+)
 
 ISIN_RE = re.compile(r"\b[A-Z]{2}[A-Z0-9]{9}[0-9]\b")
 LINE_NUM_RE = re.compile(
     r"^\s*(\d+(?:\.\d+)*)(?:\.)?\s+",
     re.MULTILINE,
 )
-
-
-
 
 
 
@@ -104,24 +109,20 @@ def sort_key(num: str):
 @app.post("/pars-payment")
 async def tasks(payload: dict):
 
-    session = requests.Session()
-    session.proxies.update({"http": "http://zqWPwa8t:KhRH5Sq1@85.142.81.192:63356",
-                            "https": "http://zqWPwa8t:KhRH5Sq1@85.142.81.192:63356"})
-
-
     event_url = (
         "https://e-disclosure.ru/portal/event.aspx?EventId=" + payload["pseudo_guid"]
     )
-    # event_url = "https://e-disclosure.ru/portal/event.aspx?EventId=hs-AIJkE5qEKgPb8jQTAX3g-B-B"
     event = session.get(
         event_url,
         impersonate="chrome136",
     )
-    print(event.status_code)
-    print(event.url)
-    print(event.cookies)
-    print(event.headers)
-    event_data = parse_event(event.text)
-    print({**event_data})
 
+    event_data = parse_event(event.text)
+    text = event_data.get("raw_text")
+    result = await ml_model.pars_payment(text)
+    print(result)
     return {"ok": True}
+
+
+
+
