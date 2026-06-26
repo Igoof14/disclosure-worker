@@ -21,7 +21,7 @@ SYSTEM_PROMPT = """
 
 class MLmodel:
     def __init__(self):
-        self.client = client = genai.Client(
+        self.client = genai.Client(
         vertexai=True,
         project="bond-invest",
         location="europe-west3",
