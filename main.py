@@ -31,5 +31,6 @@ async def tasks(payload: DisclosureEventItem):
     result = None
     if text:
         result = await llm.pars_payment(response)
-    print(f"request: {payload}\n response: {result}")
+    print(f"request: {payload}")
+    print(f"response: {result}")
     return {"ok": True}
