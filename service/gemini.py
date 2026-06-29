@@ -41,7 +41,7 @@ class LLMService:
             location="europe-west3",
         )
 
-    async def pars_payment(self, text):
+    async def pars_payment(self, text) -> CollectionSecuritiesPaymentDisclosureLLM | None:
         """Асинхронная функция для структуризации текстового документа."""
         logger.info(f"Получен текст длинной: {len(text)}")
         response: GenerateContentResponse = self.client.models.generate_content(
@@ -54,5 +54,8 @@ class LLMService:
                 temperature=0,
             ),
         )
-        payment = response.parsed
-        return payment
+
+        llm_response = response.parsed
+        if isinstance(llm_response, CollectionSecuritiesPaymentDisclosureLLM)
+            return llm_response
+        return None

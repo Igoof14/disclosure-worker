@@ -69,7 +69,7 @@ class SecuritiesPaymentDisclosureLLM(BaseModel):
 
     issuer: IssuerLLM
     securities: SecurityIdentificationLLM
-    payment_categories: PaymentCategory
+    payment_category: PaymentCategory
     reporting_period: ReportingPeriodLLM = Field(
         description="Отчетный период, за который производится выплата."
     )
