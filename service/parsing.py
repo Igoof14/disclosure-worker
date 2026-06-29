@@ -42,9 +42,6 @@ class HtmlParser:
 
         body_div = soup.select_one("#cont_wrap div[style*='pre-wrap']")
         raw_text = body_div.get_text("\n", strip=True) if body_div else None
-
-        logger.info(f"Parsed text: {raw_text[:50] if raw_text else None}")
-
         return {
             "published_at": published_at,
             "message_id": message_id,

@@ -22,18 +22,15 @@ async def tasks(payload: DisclosureEventItem):
     """Обработчик /pars-payment."""
     event_url = "https://e-disclosure.ru/portal/event.aspx?EventId=" + payload.pseudo_guid
     proxy = proxy_rotator.next_proxy()
-    print(event_url)
     response = await client.get_page(url=event_url, proxy_url=proxy)
-    print(response)
     text = None
     if isinstance(response, str):
         text = parser.parse_event(response)
 
     print(f"request: {payload}")
     result = None
-    print(text)
     if text:
         result = await llm.pars_payment(response)
 
-    print(f"response: {result}")
+    logger.info(f"response: {result}")
     return {"ok": True}
