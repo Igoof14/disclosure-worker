@@ -23,7 +23,6 @@ async def tasks(payload: DisclosureEventItem):
     event_url = "https://e-disclosure.ru/portal/event.aspx?EventId=" + payload.pseudo_guid
     proxy = proxy_rotator.next_proxy()
     print(event_url)
-
     response = await client.get_page(url=event_url, proxy_url=proxy)
     print(response)
     text = None
