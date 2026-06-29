@@ -38,7 +38,9 @@ class DisclosureClient:
         try:
             async with requests.AsyncSession() as session:
                 response = await session.get(
-                    url, impersonate="chrome136", proxies=cast(ProxySpec, proxies)
+                    url,
+                    impersonate="chrome136",
+                    proxies=proxies,  # type: ignore
                 )
             logger.info(f"Requests successful with proxy: %s", redact_proxy(proxy_url))
             response.raise_for_status()
