@@ -24,6 +24,7 @@ async def tasks(payload: DisclosureEventItem):
     proxy = proxy_rotator.next_proxy()
 
     response = await client.get_page(url=event_url, proxy_url=proxy)
+    print(response)
     text = None
     if isinstance(response, str):
         text = parser.parse_event(response)
