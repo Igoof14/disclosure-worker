@@ -40,6 +40,7 @@ class DisclosureClient:
                 response = await session.get(
                     url, impersonate="chrome136", proxies=cast(ProxySpec, proxies)
                 )
+            logger.info(f"Requests successful with proxy: %s", redact_proxy(proxy_url))
             response.raise_for_status()
             return response.text
         except Exception as exc:
