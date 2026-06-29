@@ -57,11 +57,7 @@ class PaymentRepository:
         self._session = session
 
     def build_from_llm(self, payment: SecuritiesPaymentDisclosureLLM, company_id: int) -> Payment:
-        """Собирает ORM-объект Payment из LLM-схемы. Без flush/commit.
-
-        Поднимает DateParsingError, если одна из дат не соответствует
-        формату YYYY-MM-DD.
-        """
+        """Собирает ORM-объект Payment из LLM-схемы. Без flush/commit."""
         issuer = payment.issuer
         securities = payment.securities
         period = payment.reporting_period
