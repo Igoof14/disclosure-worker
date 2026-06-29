@@ -5,7 +5,7 @@ from pydantic import BaseModel, Field
 
 
 class DisclosureEventItem(BaseModel):
-    """Модель события из ленты, ее принимет api."""
+    """Модель события из ленты, для приёма в api."""
 
     agency: str | None = None
     company_id: int

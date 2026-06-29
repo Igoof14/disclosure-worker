@@ -1,9 +1,11 @@
 import logging
 from collections.abc import Sequence
 from itertools import cycle
+from typing import cast
 from urllib.parse import urlsplit
 
 from curl_cffi import requests
+from curl_cffi.requests import ProxySpec
 
 logger = logging.getLogger(__name__)
 
@@ -31,13 +33,12 @@ class DisclosureClient:
         pass
 
     async def get_page(self, url, proxy_url):
+        """Получает страницу для парсинга."""
         proxies = make_proxy_spec(proxy_url)
         try:
             async with requests.AsyncSession() as session:
                 response = await session.get(
-                    url,
-                    impersonate="chrome136",
-                    proxies=proxies,
+                    url, impersonate="chrome136", proxies=cast(ProxySpec, proxies)
                 )
             response.raise_for_status()
             return response.text
