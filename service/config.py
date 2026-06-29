@@ -7,6 +7,7 @@ class Settings(BaseSettings):
     """Конфиг сервиса."""
 
     proxy: str
+    database_url: str
 
     model_config = SettingsConfigDict(
         env_file=".env",
