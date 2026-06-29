@@ -1,6 +1,22 @@
+from datetime import datetime
 from enum import Enum
 
-from pydantic import BaseMode, Field
+from pydantic import BaseModel, Field
+
+
+class DisclosureEventItem(BaseModel):
+    """Модель события из ленты, ее принимет api."""
+
+    agency: str | None = None
+    company_id: int
+    company_name: str
+    event_date: datetime
+    event_name: str
+    file_icon_name: str | None = None
+    highlighted: str
+    is_corrected_by_another_event: bool
+    pseudo_guid: str
+    pub_date: datetime
 
 
 class PaymentCategory(Enum):

@@ -6,6 +6,7 @@ from service.client import DisclosureClient, ProxyRotator
 from service.config import settings
 from service.gemini import LLMService
 from service.parsing import HtmlParser
+from service.schemas import DisclosureEventItem
 
 logger = logging.getLogger(__name__)
 
@@ -17,9 +18,9 @@ parser = HtmlParser()
 
 
 @app.post("/pars-payment")
-async def tasks(payload: dict):
+async def tasks(payload: DisclosureEventItem):
     """Обработчик /pars-payment."""
-    event_url = "https://e-disclosure.ru/portal/event.aspx?EventId=" + payload["pseudo_guid"]
+    event_url = "https://e-disclosure.ru/portal/event.aspx?EventId=" + payload.pseudo_guid
     proxy = proxy_rotator.next_proxy()
 
     response = await client.get_page(url=event_url, proxy_url=proxy)
