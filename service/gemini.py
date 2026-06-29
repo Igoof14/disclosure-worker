@@ -32,7 +32,7 @@ class LLMService:
     def __init__(self):
         """Инициализация клиента."""
         self.client: Client = Client(
-            vertexai=True,
+            enterprise=True,
             project="bond-invest",
             location="europe-west3",
         )
