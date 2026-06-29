@@ -1,6 +1,6 @@
 from enum import Enum
 
-from pydantic import BaseModel
+from pydantic import BaseMode, Field
 
 
 class PaymentCategory(Enum):
@@ -54,14 +54,27 @@ class SecuritiesPaymentDisclosureLLM(BaseModel):
     issuer: IssuerLLM
     securities: SecurityIdentificationLLM
     payment_categories: PaymentCategory
-    reporting_period: ReportingPeriodLLM
+    reporting_period: ReportingPeriodLLM = Field(
+        description="Отчетный период, за который производится выплата."
+    )
     total_payment_amount: float
     total_amount_currency: str
-    payment_per_security: PaymentPerSecurityLLM
-    total_securities_count: int
-    obligation_due_date: str
-    fulfillment_percent: float | None
-    fulfillment_comment: str
+    payment_per_security: PaymentPerSecurityLLM = Field(
+        description="Размер выплаты на одну ценную бумагу."
+    )
+
+    total_securities_count: int = Field(
+        description="Количество ценных бумаг, по которым производится выплата."
+    )
+    obligation_due_date: str = Field(
+        description="Дата, до которой обязательство должно быть исполнено."
+    )
+    fulfillment_percent: float | None = Field(
+        default=None, description="Процент исполнения обязательства."
+    )
+    fulfillment_comment: str = Field(
+        description="Комментарий о причинах полного или частичного исполнения обязательства."
+    )
 
 
 class CollectionSecuritiesPaymentDisclosureLLM(BaseModel):
