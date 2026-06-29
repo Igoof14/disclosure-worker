@@ -1,9 +1,13 @@
 from __future__ import annotations
 
+import logging
+
 from google.genai import Client
 from google.genai.types import GenerateContentConfig, GenerateContentResponse
 
 from .schemas import CollectionSecuritiesPaymentDisclosureLLM
+
+logger = logging.getLogger(__name__)
 
 SYSTEM_PROMPT = """
 Ты — эксперт по анализу раскрытия платежной информации облигаций эмитентов.
@@ -39,6 +43,7 @@ class LLMService:
 
     async def pars_payment(self, text):
         """Асинхронная функция для структуризации текстового документа."""
+        logger.info(f"Получен текст длинной: {len(text)}")
         response: GenerateContentResponse = self.client.models.generate_content(
             model="gemini-2.5-flash",
             contents=text,
