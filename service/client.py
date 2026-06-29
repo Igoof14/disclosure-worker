@@ -42,13 +42,16 @@ class DisclosureClient:
                     impersonate="chrome136",
                     proxies=proxies,  # type: ignore
                 )
+
             logger.info(f"Requests successful with proxy: %s", redact_proxy(proxy_url))
             response.raise_for_status()
             return response.text
         except Exception as exc:
             logger.warning(
-                "e-disclosure request failed, proxy: %s",
+                "e-disclosure request failed, proxy: %s, error: %s, url: %s",
                 redact_proxy(proxy_url),
+                exc,
+                url,
             )
 
 
