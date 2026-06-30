@@ -37,7 +37,6 @@ async def tasks(payload: DisclosureEventItem) -> dict[str, bool]:
     text = None
     if isinstance(response, str):
         text = parser.parse_event(response).get("raw_text")
-    print(text)
 
     result = None
     if text:
