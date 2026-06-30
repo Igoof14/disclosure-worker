@@ -56,6 +56,7 @@ class LLMService:
         )
 
         llm_response = response.parsed
-        if isinstance(llm_response, CollectionSecuritiesPaymentDisclosureLLM)
+        print(llm_response)
+        if isinstance(llm_response, CollectionSecuritiesPaymentDisclosureLLM):
             return llm_response
         return None

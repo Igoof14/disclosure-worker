@@ -1,3 +1,5 @@
+from datetime import date, datetime
+
 from sqlalchemy import select
 from sqlalchemy.dialects.postgresql import insert as pg_insert
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -65,22 +67,22 @@ class PaymentRepository:
 
         return Payment(
             company_id=company_id,
-            issuer_code=issuer.issuer_code,
-            event_date=issuer.event_date,
+            inn=issuer.inn,
+            event_date=parse_llm_date(issuer.event_date),
             registration_number=securities.registration_number,
-            registration_date=securities.registration_date,
+            registration_date=parse_llm_date(securities.registration_date),
             isin=securities.isin,
             cfi_code=securities.cfi_code,
-            payment_category=payment.payment_category,
+            payment_category=payment.payment_category,  # см. примечание ниже
             reporting_period_label=period.label,
-            reporting_period_start=period.start_date,
-            reporting_period_end=period.end_date,
+            reporting_period_start=parse_llm_date(period.start_date),
+            reporting_period_end=parse_llm_date(period.end_date),
             total_payment_amount=payment.total_payment_amount,
             total_amount_currency=payment.total_amount_currency,
             total_securities_count=payment.total_securities_count,
             payment_per_security_value=per_security.value,
             payment_per_security_currency=per_security.currency,
-            obligation_due_date=payment.obligation_due_date,
+            obligation_due_date=parse_llm_date(payment.obligation_due_date),
             fulfillment_percent=payment.fulfillment_percent,
             fulfillment_comment=payment.fulfillment_comment,
         )
@@ -89,3 +91,18 @@ class PaymentRepository:
         """Сохраняет список выплат без проверки на дубли (flush, без commit)."""
         self._session.add_all(payments)
         await self._session.flush()
+
+
+def parse_llm_date(value: str | None) -> date | None:
+    """Парсит дату из строки LLM в разных распространённых форматах."""
+    if not value:
+        return None
+
+    formats = ("%Y-%m-%d", "%d.%m.%Y", "%d/%m/%Y")
+    for fmt in formats:
+        try:
+            return datetime.strptime(value.strip(), fmt).date()
+        except ValueError:
+            continue
+
+    raise ValueError(f"Не удалось распарсить дату: {value!r}")

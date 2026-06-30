@@ -22,14 +22,7 @@ from sqlalchemy import (
 from sqlalchemy.dialects.postgresql import ARRAY
 from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column, relationship
 
-
-class PaymentCategory(enum.Enum):
-    """Виды выплат."""
-
-    COUPON_INCOME = "coupon_income"
-    AMORTIZATION = "amortization"
-    MATIRITY = "maturity"
-    OTHER = "other"
+from service.schemas import PaymentCategory
 
 
 class Base(DeclarativeBase):
