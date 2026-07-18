@@ -9,7 +9,7 @@ from .schemas import CollectionSecuritiesPaymentDisclosureLLM
 
 logger = logging.getLogger(__name__)
 
-SYSTEM_PROMPT = """
+PAYMENT_PROMPT = """
 Ты — эксперт по анализу раскрытия платежной информации облигаций эмитентов.
 
 Твоя задача — извлечь структурированные данные из сообщений о выплатах.
@@ -48,7 +48,7 @@ class LLMService:
             model="gemini-2.5-flash",
             contents=text,
             config=GenerateContentConfig(
-                system_instruction=SYSTEM_PROMPT,
+                system_instruction=PAYMENT_PROMPT,
                 response_mime_type="application/json",
                 response_schema=CollectionSecuritiesPaymentDisclosureLLM,
                 temperature=0,
