@@ -49,7 +49,6 @@ async def tasks(payload: DisclosureEventItem) -> dict[str, bool]:
                     company = companies_cache[inn]
                     payment = payment_repo.build_from_llm(item, company_id=company.id)
                     payments_to_save.append(payment)
-                    print(payment)
                 await payment_repo.save_many(payments_to_save)
 
     return {"ok": True}
