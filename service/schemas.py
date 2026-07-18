@@ -7,16 +7,12 @@ from pydantic import BaseModel, Field
 class DisclosureEventItem(BaseModel):
     """Модель события из ленты, для приёма в api."""
 
-    agency: str | None = None
-    company_id: int
-    company_name: str
-    event_date: datetime
-    event_name: str
-    file_icon_name: str | None = None
-    highlighted: str
-    is_corrected_by_another_event: bool
-    pseudo_guid: str
-    pub_date: datetime
+    published_at: datetime
+    message_id: str
+    company: str
+    event_type: str
+    isin_codes: list
+    raw_text: str
 
 
 class PaymentCategory(Enum):
