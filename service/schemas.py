@@ -24,6 +24,15 @@ class PaymentCategory(Enum):
     OTHER = "other"
 
 
+class PaymentCurrency(Enum):
+    """Валюты."""
+
+    RUB = "rub"
+    USD = "usd"
+    CNY = "cny"
+    EUR = "eur"
+
+
 class IssuerLLM(BaseModel):
     """Модель эммитента."""
 
@@ -70,7 +79,7 @@ class SecuritiesPaymentDisclosureLLM(BaseModel):
         description="Отчетный период, за который производится выплата."
     )
     total_payment_amount: float
-    total_amount_currency: str
+    total_amount_currency: PaymentCurrency
     payment_per_security: PaymentPerSecurityLLM = Field(
         description="Размер выплаты на одну ценную бумагу."
     )
