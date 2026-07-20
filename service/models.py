@@ -22,7 +22,7 @@ from sqlalchemy import (
 from sqlalchemy.dialects.postgresql import ARRAY
 from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column, relationship
 
-from service.schemas import PaymentCategory
+from service.schemas import PaymentCategory, PaymentCurrency
 
 
 class Base(DeclarativeBase):
@@ -130,8 +130,15 @@ class Payment(Base):
     total_payment_amount: Mapped[float] = mapped_column(
         Float, nullable=False, comment="Общая сумма выплаты"
     )
-    total_amount_currency: Mapped[str] = mapped_column(
-        String(10), nullable=False, comment="Валюта общей суммы"
+    total_amount_currency: Mapped[PaymentCurrency] = mapped_column(
+        Enum(
+            PaymentCurrency,
+            name="payment_currency_enum",
+            native_enum=True,
+            values_callable=lambda enum_cls: [member.value for member in enum_cls],
+        ),
+        nullable=False,
+        comment="Валюта общей суммы",
     )
     total_securities_count: Mapped[int] = mapped_column(
         Integer, nullable=False, comment="Количество ценных бумаг"
