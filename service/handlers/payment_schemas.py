@@ -1,0 +1,58 @@
+from pydantic import BaseModel, Field
+
+from service.common.schemas import (
+    IssuerLLM,
+    PaymentCategory,
+    PaymentCurrency,
+    SecurityIdentificationLLM,
+)
+
+
+class ReportingPeriodLLM(BaseModel):
+    """Модель периода выплаты."""
+
+    label: str | None
+    start_date: str
+    end_date: str
+
+
+class PaymentPerSecurityLLM(BaseModel):
+    """Выплата на одну бумагу."""
+
+    value: float | None
+    currency: str
+
+
+class SecuritiesPaymentDisclosureLLM(BaseModel):
+    """Модель события."""
+
+    issuer: IssuerLLM
+    securities: SecurityIdentificationLLM
+    payment_category: PaymentCategory
+    reporting_period: ReportingPeriodLLM = Field(
+        description="Отчетный период, за который производится выплата."
+    )
+    total_payment_amount: float
+    total_amount_currency: PaymentCurrency
+    payment_per_security: PaymentPerSecurityLLM = Field(
+        description="Размер выплаты на одну ценную бумагу."
+    )
+
+    total_securities_count: int = Field(
+        description="Количество ценных бумаг, по которым производится выплата."
+    )
+    obligation_due_date: str = Field(
+        description="Дата, до которой обязательство должно быть исполнено."
+    )
+    fulfillment_percent: float | None = Field(
+        default=None, description="Процент исполнения обязательства."
+    )
+    fulfillment_comment: str = Field(
+        description="Комментарий о причинах полного или частичного исполнения обязательства."
+    )
+
+
+class CollectionSecuritiesPaymentDisclosureLLM(BaseModel):
+    """Модель колекции событий."""
+
+    SecuritiesPayments: list[SecuritiesPaymentDisclosureLLM]
