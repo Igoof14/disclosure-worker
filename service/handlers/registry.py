@@ -10,7 +10,6 @@ from service.notifications.queue import NotificationQueue
 
 logger = logging.getLogger(__name__)
 
-# Логические ключи типов раскрытий.
 PAYMENT = "payment"
 CIRCUMSTANCE = "circumstance"
 
@@ -21,7 +20,7 @@ def resolve_event_type(event_type: str) -> str:
     Примечание: реальные значения event_type из ленты нужно подтвердить и
     заменить сопоставление по подстроке на точные коды типов раскрытий.
     """
-    text = (event_type or "").lower()
+    text = (event_type or "").strip()
     if (
         text
         == "Сообщение представителя владельцев облигаций о выявлении обстоятельств, которые могут повлечь нарушение прав и законных интересов владельцев облигаций"
@@ -48,4 +47,8 @@ class HandlerRegistry:
     def get(self, event_type: str) -> DisclosureHandler:
         """Возвращает обработчик для event_type."""
         key = resolve_event_type(event_type)
+        return self._handlers[key]
+
+    def get_by_key(self, key: str) -> DisclosureHandler:
+        """Возвращает обработчик по логическому ключу (PAYMENT/CIRCUMSTANCE)."""
         return self._handlers[key]
