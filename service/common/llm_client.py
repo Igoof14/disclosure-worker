@@ -57,6 +57,7 @@ class LLMClient:
         )
 
         parsed = response.parsed
+        print(parsed)
         if isinstance(parsed, schema):
             return parsed
         return None

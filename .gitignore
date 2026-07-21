@@ -16,4 +16,5 @@ scripts
 local_test.py
 local_test_circumstance.py
 local_test_non_fulfillment.py
+local_test_payment.py
 *.txt
