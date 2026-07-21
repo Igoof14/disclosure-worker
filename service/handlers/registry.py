@@ -28,7 +28,7 @@ def resolve_event_type(event_type: str) -> str:
     if (
         text
         == "Выплаченные доходы или иные выплаты, причитающиеся владельцам ценных бумаг эмитента"
-    ):
+    ) or (text == "Выплаченные доходы по эмиссионным ценным бумагам эмитента"):
         return PAYMENT
     return PAYMENT  # fallback по умолчанию
 
