@@ -11,9 +11,9 @@ from service.common.schemas import (
 class ReportingPeriodLLM(BaseModel):
     """Модель периода выплаты."""
 
-    label: str | None
-    start_date: str
-    end_date: str
+    label: str | None = Field(description="Номер отчетного(купонного) периода")
+    start_date: str = Field(description="Старт отчетного(купонного) периода")
+    end_date: str = Field(description="Конец отчетного(купонного) периода")
 
 
 class PaymentPerSecurityLLM(BaseModel):
