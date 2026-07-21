@@ -2,10 +2,9 @@ from __future__ import annotations
 
 import enum
 from datetime import date, datetime
-from typing import Any, ClassVar
+from typing import ClassVar
 
 from sqlalchemy import (
-    JSON,
     Boolean,
     Date,
     DateTime,
@@ -18,11 +17,12 @@ from sqlalchemy import (
     String,
     Text,
     UniqueConstraint,
+    func,
 )
 from sqlalchemy.dialects.postgresql import ARRAY
 from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column, relationship
 
-from service.schemas import PaymentCategory, PaymentCurrency
+from service.common.schemas import PaymentCategory, PaymentCurrency, RiskLevel
 
 
 class Base(DeclarativeBase):
@@ -164,3 +164,124 @@ class Payment(Base):
     )
 
     company: Mapped[Company] = relationship(back_populates="payments")
+
+
+class RiskSignal(Base):
+    """Нормализованный риск-сигнал (единая точка для всех типов раскрытий)."""
+
+    __tablename__: str = "risk_signals"
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    company_id: Mapped[int] = mapped_column(
+        Integer,
+        ForeignKey("disclosure_companies.id", ondelete="CASCADE"),
+        nullable=False,
+    )
+    issuer_inn: Mapped[str | None] = mapped_column(String(12), nullable=True)
+    source_type: Mapped[str] = mapped_column(
+        String(50), nullable=False, comment="Тип раскрытия-источника"
+    )
+    source_message_id: Mapped[str] = mapped_column(
+        String(255), nullable=False, comment="message_id раскрытия (ключ идемпотентности)"
+    )
+    risk_level: Mapped[RiskLevel] = mapped_column(
+        Enum(
+            RiskLevel,
+            name="risk_level_enum",
+            native_enum=True,
+            values_callable=lambda enum_cls: [member.value for member in enum_cls],
+        ),
+        nullable=False,
+    )
+    circumstance_type: Mapped[str | None] = mapped_column(String(50), nullable=True)
+    summary: Mapped[str] = mapped_column(Text, nullable=False)
+    event_date: Mapped[date | None] = mapped_column(Date, nullable=True)
+    detail_table: Mapped[str] = mapped_column(String(100), nullable=False)
+    detail_id: Mapped[int] = mapped_column(Integer, nullable=False)
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), server_default=func.now(), nullable=False
+    )
+
+    __table_args__ = (
+        Index("idx_risk_signal_inn", "issuer_inn"),
+        UniqueConstraint("source_message_id", name="uq_risk_signal_source_message_id"),
+    )
+
+
+class DisclosureCircumstance(Base):
+    """Detail-таблица обстоятельств. Пишется всегда, в т.ч. для NOISE."""
+
+    __tablename__: str = "disclosure_circumstances"
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    company_id: Mapped[int] = mapped_column(
+        Integer,
+        ForeignKey("disclosure_companies.id", ondelete="CASCADE"),
+        nullable=False,
+    )
+    source_message_id: Mapped[str] = mapped_column(String(255), nullable=False)
+    isins: Mapped[list[str]] = mapped_column(ARRAY(String), nullable=False, default=list)
+
+    circumstance_type: Mapped[str] = mapped_column(String(50), nullable=False)
+    summary: Mapped[str] = mapped_column(Text, nullable=False)
+    initiator: Mapped[str] = mapped_column(String(50), nullable=False)
+    concerns_issuer_directly: Mapped[bool] = mapped_column(Boolean, nullable=False)
+    circumstance_resolved: Mapped[bool] = mapped_column(Boolean, nullable=False)
+    is_monetary_default: Mapped[bool] = mapped_column(Boolean, nullable=False)
+    amount: Mapped[float | None] = mapped_column(Float, nullable=True)
+    currency: Mapped[str | None] = mapped_column(String(10), nullable=True)
+    court_case_number: Mapped[str | None] = mapped_column(String(100), nullable=True)
+    event_date: Mapped[date | None] = mapped_column(Date, nullable=True)
+
+    llm_risk_level: Mapped[str] = mapped_column(String(20), nullable=False)
+    llm_risk_rationale: Mapped[str] = mapped_column(Text, nullable=False)
+    final_risk_level: Mapped[str] = mapped_column(String(20), nullable=False)
+
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), server_default=func.now(), nullable=False
+    )
+
+    __table_args__ = (Index("idx_circumstance_message_id", "source_message_id"),)
+
+
+class NotificationStatus(enum.Enum):
+    """Статус задачи на рассылку."""
+
+    PENDING = "pending"
+    ENQUEUED = "enqueued"
+    DONE = "done"
+    FAILED = "failed"
+
+
+class NotificationOutbox(Base):
+    """Леджер уведомлений (outbox). Гарантирует «один алерт — один раз»."""
+
+    __tablename__: str = "notification_outbox"
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    alert_key: Mapped[str] = mapped_column(String(255), nullable=False)
+    risk_signal_id: Mapped[int] = mapped_column(
+        Integer,
+        ForeignKey("risk_signals.id", ondelete="CASCADE"),
+        nullable=False,
+    )
+    status: Mapped[NotificationStatus] = mapped_column(
+        Enum(
+            NotificationStatus,
+            name="notification_status_enum",
+            native_enum=True,
+            values_callable=lambda enum_cls: [member.value for member in enum_cls],
+        ),
+        nullable=False,
+        default=NotificationStatus.PENDING,
+    )
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), server_default=func.now(), nullable=False
+    )
+    enqueued_at: Mapped[datetime | None] = mapped_column(
+        DateTime(timezone=True), nullable=True
+    )
+
+    __table_args__ = (
+        UniqueConstraint("alert_key", name="uq_notification_outbox_alert_key"),
+    )

@@ -4,14 +4,23 @@ from sqlalchemy import select
 from sqlalchemy.dialects.postgresql import insert as pg_insert
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from service.models import Company, Payment
-from service.schemas import IssuerLLM, SecuritiesPaymentDisclosureLLM
+from service.common.schemas import IssuerLLM, RiskLevel
+from service.handlers.circumstance_schemas import Circumstance
+from service.handlers.payment_schemas import SecuritiesPaymentDisclosureLLM
+from service.models import (
+    Company,
+    DisclosureCircumstance,
+    NotificationOutbox,
+    Payment,
+    RiskSignal,
+)
 
 
 class CompanyRepository:
     """Репозиторий для работы с компаниями-эмитентами."""
 
     def __init__(self, session: AsyncSession) -> None:
+        """Сохраняет сессию."""
         self._session = session
 
     async def get_by_inn(self, inn: str) -> Company | None:
@@ -56,6 +65,7 @@ class PaymentRepository:
     """Репозиторий для работы с выплатами."""
 
     def __init__(self, session: AsyncSession) -> None:
+        """Сохраняет сессию."""
         self._session = session
 
     def build_from_llm(self, payment: SecuritiesPaymentDisclosureLLM, company_id: int) -> Payment:
@@ -91,6 +101,123 @@ class PaymentRepository:
         """Сохраняет список выплат без проверки на дубли (flush, без commit)."""
         self._session.add_all(payments)
         await self._session.flush()
+
+
+class CircumstanceRepository:
+    """Репозиторий detail-таблицы обстоятельств."""
+
+    def __init__(self, session: AsyncSession) -> None:
+        """Сохраняет сессию."""
+        self._session = session
+
+    async def save(
+        self,
+        circumstance: Circumstance,
+        *,
+        company_id: int,
+        source_message_id: str,
+        isins: list[str],
+        final_risk_level: RiskLevel,
+    ) -> DisclosureCircumstance:
+        """Сохраняет обстоятельство и возвращает строку с присвоенным id."""
+        row = DisclosureCircumstance(
+            company_id=company_id,
+            source_message_id=source_message_id,
+            isins=isins,
+            circumstance_type=circumstance.circumstance_type.value,
+            summary=circumstance.summary,
+            initiator=circumstance.initiator.value,
+            concerns_issuer_directly=circumstance.concerns_issuer_directly,
+            circumstance_resolved=circumstance.circumstance_resolved,
+            is_monetary_default=circumstance.is_monetary_default,
+            amount=circumstance.amount,
+            currency=circumstance.currency.value if circumstance.currency else None,
+            court_case_number=circumstance.court_case_number,
+            event_date=parse_llm_date(circumstance.event_date),
+            llm_risk_level=circumstance.llm_risk_level.value,
+            llm_risk_rationale=circumstance.llm_risk_rationale,
+            final_risk_level=final_risk_level.value,
+        )
+        self._session.add(row)
+        await self._session.flush()
+        return row
+
+
+class RiskSignalRepository:
+    """Репозиторий нормализованных риск-сигналов."""
+
+    def __init__(self, session: AsyncSession) -> None:
+        """Сохраняет сессию."""
+        self._session = session
+
+    async def upsert(
+        self,
+        *,
+        company_id: int,
+        issuer_inn: str | None,
+        source_type: str,
+        source_message_id: str,
+        risk_level: RiskLevel,
+        circumstance_type: str | None,
+        summary: str,
+        event_date: date | None,
+        detail_table: str,
+        detail_id: int,
+    ) -> tuple[RiskSignal, bool]:
+        """Идемпотентно создаёт сигнал по source_message_id.
+
+        Возвращает (signal, created). created=False, если сигнал уже существовал.
+        """
+        stmt = (
+            pg_insert(RiskSignal)
+            .values(
+                company_id=company_id,
+                issuer_inn=issuer_inn,
+                source_type=source_type,
+                source_message_id=source_message_id,
+                risk_level=risk_level,
+                circumstance_type=circumstance_type,
+                summary=summary,
+                event_date=event_date,
+                detail_table=detail_table,
+                detail_id=detail_id,
+            )
+            .on_conflict_do_nothing(index_elements=[RiskSignal.source_message_id])
+            .returning(RiskSignal)
+        )
+        result = await self._session.execute(stmt)
+        created = result.scalar_one_or_none()
+        if created is not None:
+            return created, True
+
+        existing = await self._session.execute(
+            select(RiskSignal).where(RiskSignal.source_message_id == source_message_id)
+        )
+        return existing.scalar_one(), False
+
+
+class NotificationOutboxRepository:
+    """Репозиторий леджера уведомлений."""
+
+    def __init__(self, session: AsyncSession) -> None:
+        """Сохраняет сессию."""
+        self._session = session
+
+    async def enqueue_if_absent(
+        self, *, alert_key: str, risk_signal_id: int
+    ) -> NotificationOutbox | None:
+        """Ставит строку в outbox, если alert_key ещё не встречался.
+
+        Возвращает новую строку либо None, если алерт уже был поставлен.
+        """
+        stmt = (
+            pg_insert(NotificationOutbox)
+            .values(alert_key=alert_key, risk_signal_id=risk_signal_id)
+            .on_conflict_do_nothing(index_elements=[NotificationOutbox.alert_key])
+            .returning(NotificationOutbox)
+        )
+        result = await self._session.execute(stmt)
+        return result.scalar_one_or_none()
 
 
 def parse_llm_date(value: str | None) -> date | None:

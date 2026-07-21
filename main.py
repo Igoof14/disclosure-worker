@@ -1,54 +1,47 @@
 import logging
+from contextlib import asynccontextmanager
 
 from fastapi import FastAPI
 
+from service.common.llm_client import LLMClient
+from service.common.schemas import DisclosureEventItem
 from service.config import settings
-from service.database import create_engine, create_session_factory, create_tables
-from service.gemini import LLMService
-from service.models import Company, Payment
-from service.repository import CompanyRepository, PaymentRepository
-from service.schemas import DisclosureEventItem
+from service.database import create_engine, create_session_factory, create_tables, session_scope
+from service.handlers.registry import HandlerRegistry
+from service.notifications.queue import build_queue
 
 logger = logging.getLogger(__name__)
-
-app = FastAPI()
-
-llm = LLMService()
 
 engine = create_engine(settings.database_url)
 session_factory = create_session_factory(engine)
 
+llm = LLMClient()
+queue = build_queue()
+registry = HandlerRegistry(llm, queue)
 
-@app.post("/pars-payment")
-async def tasks(payload: DisclosureEventItem) -> dict[str, bool]:
-    """Обработчик /pars-payment."""
+
+@asynccontextmanager
+async def lifespan(app: FastAPI):
+    """Создаёт таблицы на старте (миграции — отдельный шаг, см. план)."""
     await create_tables(engine)
+    yield
 
-    logger.info("Request recevied for company: %s", payload.company)
 
-    text = payload.raw_text
+app = FastAPI(lifespan=lifespan)
 
-    result = None
-    if text:
-        result = await llm.pars_payment(text)
-    if result and result.SecuritiesPayments:
-        async with session_factory() as session:
-            async with session.begin():
-                company_repo = CompanyRepository(session)
-                payment_repo = PaymentRepository(session)
 
-                companies_cache: dict[str, Company] = {}
-                payments_to_save: list[Payment] = []
+@app.post("/parse")
+async def parse(payload: DisclosureEventItem) -> dict[str, bool]:
+    """Единая точка входа: маршрутизирует раскрытие по event_type."""
+    logger.info(
+        "Request received: company=%s event_type=%s", payload.company, payload.event_type
+    )
+    handler = registry.get(payload.event_type)
 
-                for item in result.SecuritiesPayments:
-                    inn = item.issuer.inn
+    async with session_scope(session_factory) as session:
+        outbox_rows = await handler.handle(payload, session)
 
-                    if inn not in companies_cache:
-                        companies_cache[inn] = await company_repo.upsert_from_llm(item.issuer)
-
-                    company = companies_cache[inn]
-                    payment = payment_repo.build_from_llm(item, company_id=company.id)
-                    payments_to_save.append(payment)
-                await payment_repo.save_many(payments_to_save)
+    for row in outbox_rows:
+        await queue.submit(row)
 
     return {"ok": True}
