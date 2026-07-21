@@ -6,7 +6,6 @@ from service.common.llm_client import LLMClient
 from service.handlers.base import DisclosureHandler
 from service.handlers.circumstance import CircumstanceHandler
 from service.handlers.payment import PaymentHandler
-from service.notifications.queue import NotificationQueue
 
 logger = logging.getLogger(__name__)
 
@@ -37,18 +36,14 @@ def resolve_event_type(event_type: str) -> str:
 class HandlerRegistry:
     """Реестр обработчиков по типу раскрытия."""
 
-    def __init__(self, llm: LLMClient, queue: NotificationQueue) -> None:
+    def __init__(self, llm: LLMClient) -> None:
         """Собирает инстансы обработчиков с общими зависимостями."""
         self._handlers: dict[str, DisclosureHandler] = {
             PAYMENT: PaymentHandler(llm),
-            CIRCUMSTANCE: CircumstanceHandler(llm, queue),
+            CIRCUMSTANCE: CircumstanceHandler(llm),
         }
 
     def get(self, event_type: str) -> DisclosureHandler:
         """Возвращает обработчик для event_type."""
         key = resolve_event_type(event_type)
-        return self._handlers[key]
-
-    def get_by_key(self, key: str) -> DisclosureHandler:
-        """Возвращает обработчик по логическому ключу (PAYMENT/CIRCUMSTANCE)."""
         return self._handlers[key]

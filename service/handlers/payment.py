@@ -6,8 +6,9 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from service.common.llm_client import LLMClient
 from service.common.schemas import DisclosureEventItem
+from service.handlers.base import NotificationTask
 from service.handlers.payment_schemas import CollectionSecuritiesPaymentDisclosureLLM
-from service.models import Company, NotificationOutbox, Payment
+from service.models import Company, Payment
 from service.prompts.payment import PAYMENT_PROMPT
 from service.repository import CompanyRepository, PaymentRepository
 
@@ -23,7 +24,7 @@ class PaymentHandler:
 
     async def handle(
         self, event: DisclosureEventItem, session: AsyncSession
-    ) -> list[NotificationOutbox]:
+    ) -> list[NotificationTask]:
         """Разбирает выплаты и сохраняет их (поведение как раньше)."""
         text = event.raw_text
         if not text:

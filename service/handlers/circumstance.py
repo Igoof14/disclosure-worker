@@ -7,9 +7,8 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from service.common.llm_client import LLMClient
 from service.common.schemas import DisclosureEventItem, RiskLevel
 from service.config import settings
+from service.handlers.base import NotificationTask
 from service.handlers.circumstance_schemas import CircumstanceDisclosureLLM
-from service.models import NotificationOutbox
-from service.notifications.queue import NotificationQueue
 from service.prompts.circumstance import CIRCUMSTANCE_PROMPT
 from service.repository import (
     CircumstanceRepository,
@@ -29,14 +28,13 @@ DETAIL_TABLE = "disclosure_circumstances"
 class CircumstanceHandler:
     """Обработчик раскрытий о выявлении обстоятельств."""
 
-    def __init__(self, llm: LLMClient, queue: NotificationQueue) -> None:
-        """Сохраняет LLM-клиент и очередь уведомлений."""
+    def __init__(self, llm: LLMClient) -> None:
+        """Сохраняет LLM-клиент."""
         self._llm = llm
-        self._queue = queue
 
     async def handle(
         self, event: DisclosureEventItem, session: AsyncSession
-    ) -> list[NotificationOutbox]:
+    ) -> list[NotificationTask]:
         """Разбирает обстоятельства, считает риск, ставит алерт в outbox.
 
         Один раскрытие = один агрегированный риск-сигнал (по max уровню среди
@@ -118,4 +116,25 @@ class CircumstanceHandler:
         outbox_row = await outbox_repo.enqueue_if_absent(
             alert_key=event.message_id, risk_signal_id=signal.id
         )
-        return [outbox_row] if outbox_row is not None else []
+        if outbox_row is None:
+            return []
+
+        payload = {
+            "alert_key": event.message_id,
+            "risk_signal_id": signal.id,
+            "source_type": SOURCE_TYPE,
+            "issuer_inn": result.issuer.inn,
+            "issuer_name": result.issuer.full_name,
+            "isins": isins,
+            "risk_level": primary_level.value,
+            "circumstance_type": primary_type,
+            "summary": primary_summary or "",
+            "event_date": primary_event_date,
+        }
+        return [
+            NotificationTask(
+                alert_key=event.message_id,
+                outbox_id=outbox_row.id,
+                payload=payload,
+            )
+        ]

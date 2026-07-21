@@ -1,6 +1,6 @@
-from datetime import date, datetime
+from datetime import UTC, date, datetime
 
-from sqlalchemy import select
+from sqlalchemy import select, update
 from sqlalchemy.dialects.postgresql import insert as pg_insert
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -11,6 +11,7 @@ from service.models import (
     Company,
     DisclosureCircumstance,
     NotificationOutbox,
+    NotificationStatus,
     Payment,
     RiskSignal,
 )
@@ -218,6 +219,15 @@ class NotificationOutboxRepository:
         )
         result = await self._session.execute(stmt)
         return result.scalar_one_or_none()
+
+    async def mark_enqueued(self, outbox_id: int) -> None:
+        """Помечает строку как поставленную в очередь (status=enqueued)."""
+        stmt = (
+            update(NotificationOutbox)
+            .where(NotificationOutbox.id == outbox_id)
+            .values(status=NotificationStatus.ENQUEUED, enqueued_at=datetime.now(UTC))
+        )
+        await self._session.execute(stmt)
 
 
 def parse_llm_date(value: str | None) -> date | None:
