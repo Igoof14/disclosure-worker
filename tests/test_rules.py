@@ -6,6 +6,11 @@ from service.handlers.circumstance_schemas import (
     CircumstanceType,
     InitiatorParty,
 )
+from service.handlers.non_fulfillment_schemas import (
+    DefaultKind,
+    NonFulfillment,
+    ObligationType,
+)
 from service.risk import rules
 
 
@@ -116,6 +121,59 @@ def test_llm_can_raise_but_not_lower():
 
     c2 = make(CircumstanceType.TECHNICAL_DEFAULT, llm_risk_level=RiskLevel.LOW)
     assert rules.assess(c2) == RiskLevel.HIGH
+
+
+def make_nf(
+    obligation_type: ObligationType,
+    *,
+    default_kind: DefaultKind = DefaultKind.TECHNICAL,
+    is_partial: bool = False,
+    llm_risk_level: RiskLevel = RiskLevel.HIGH,
+) -> NonFulfillment:
+    """Фабрика NonFulfillment с разумными дефолтами для тестов."""
+    return NonFulfillment(
+        obligation_type=obligation_type,
+        default_kind=default_kind,
+        is_partial=is_partial,
+        obligation_amount=1000.0,
+        unfulfilled_amount=1000.0,
+        currency=PaymentCurrency.RUB,
+        due_date=None,
+        reason="test",
+        planned_fulfillment_date=None,
+        tech_default_start=None,
+        tech_default_end=None,
+        llm_risk_level=llm_risk_level,
+        llm_risk_rationale="test",
+    )
+
+
+def test_maturity_default_is_critical():
+    # text2: дефолт по номиналу
+    assert rules.assess_non_fulfillment(make_nf(ObligationType.MATURITY)) == RiskLevel.CRITICAL
+
+
+def test_full_default_is_critical():
+    c = make_nf(ObligationType.COUPON, default_kind=DefaultKind.FULL)
+    assert rules.assess_non_fulfillment(c) == RiskLevel.CRITICAL
+
+
+def test_technical_coupon_is_high():
+    # text1/4/5: техдефолт по купону
+    assert rules.assess_non_fulfillment(make_nf(ObligationType.COUPON)) == RiskLevel.HIGH
+
+
+def test_partial_amortization_technical_is_high():
+    # text3: частичное погашение, техдефолт
+    c = make_nf(ObligationType.PARTIAL_AMORTIZATION, is_partial=True)
+    assert rules.assess_non_fulfillment(c) == RiskLevel.HIGH
+
+
+def test_nf_llm_can_raise_but_not_lower():
+    c = make_nf(ObligationType.COUPON, llm_risk_level=RiskLevel.CRITICAL)
+    assert rules.assess_non_fulfillment(c) == RiskLevel.CRITICAL
+    c2 = make_nf(ObligationType.MATURITY, llm_risk_level=RiskLevel.LOW)
+    assert rules.assess_non_fulfillment(c2) == RiskLevel.CRITICAL
 
 
 def test_meets_threshold():

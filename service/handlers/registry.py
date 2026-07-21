@@ -5,12 +5,14 @@ import logging
 from service.common.llm_client import LLMClient
 from service.handlers.base import DisclosureHandler
 from service.handlers.circumstance import CircumstanceHandler
+from service.handlers.non_fulfillment import NonFulfillmentHandler
 from service.handlers.payment import PaymentHandler
 
 logger = logging.getLogger(__name__)
 
 PAYMENT = "payment"
 CIRCUMSTANCE = "circumstance"
+NON_FULFILLMENT = "non_fulfillment"
 
 
 def resolve_event_type(event_type: str) -> str:
@@ -27,6 +29,11 @@ def resolve_event_type(event_type: str) -> str:
         return CIRCUMSTANCE
     if (
         text
+        == "Неисполнение обязательств эмитента перед владельцами его эмиссионных ценных бумаг"
+    ):
+        return NON_FULFILLMENT
+    if (
+        text
         == "Выплаченные доходы или иные выплаты, причитающиеся владельцам ценных бумаг эмитента"
     ) or (text == "Выплаченные доходы по эмиссионным ценным бумагам эмитента"):
         return PAYMENT
@@ -41,6 +48,7 @@ class HandlerRegistry:
         self._handlers: dict[str, DisclosureHandler] = {
             PAYMENT: PaymentHandler(llm),
             CIRCUMSTANCE: CircumstanceHandler(llm),
+            NON_FULFILLMENT: NonFulfillmentHandler(llm),
         }
 
     def get(self, event_type: str) -> DisclosureHandler:

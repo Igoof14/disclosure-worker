@@ -6,10 +6,12 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from service.common.schemas import IssuerLLM, RiskLevel
 from service.handlers.circumstance_schemas import Circumstance
+from service.handlers.non_fulfillment_schemas import NonFulfillment
 from service.handlers.payment_schemas import SecuritiesPaymentDisclosureLLM
 from service.models import (
     Company,
     DisclosureCircumstance,
+    DisclosureDefault,
     NotificationOutbox,
     NotificationStatus,
     Payment,
@@ -137,6 +139,47 @@ class CircumstanceRepository:
             event_date=parse_llm_date(circumstance.event_date),
             llm_risk_level=circumstance.llm_risk_level.value,
             llm_risk_rationale=circumstance.llm_risk_rationale,
+            final_risk_level=final_risk_level.value,
+        )
+        self._session.add(row)
+        await self._session.flush()
+        return row
+
+
+class DefaultRepository:
+    """Репозиторий detail-таблицы неисполнения обязательств."""
+
+    def __init__(self, session: AsyncSession) -> None:
+        """Сохраняет сессию."""
+        self._session = session
+
+    async def save(
+        self,
+        nf: NonFulfillment,
+        *,
+        company_id: int,
+        source_message_id: str,
+        isins: list[str],
+        final_risk_level: RiskLevel,
+    ) -> DisclosureDefault:
+        """Сохраняет неисполнение и возвращает строку с присвоенным id."""
+        row = DisclosureDefault(
+            company_id=company_id,
+            source_message_id=source_message_id,
+            isins=isins,
+            obligation_type=nf.obligation_type.value,
+            default_kind=nf.default_kind.value,
+            is_partial=nf.is_partial,
+            obligation_amount=nf.obligation_amount,
+            unfulfilled_amount=nf.unfulfilled_amount,
+            currency=nf.currency.value,
+            reason=nf.reason,
+            due_date=parse_llm_date(nf.due_date),
+            planned_fulfillment_date=parse_llm_date(nf.planned_fulfillment_date),
+            tech_default_start=parse_llm_date(nf.tech_default_start),
+            tech_default_end=parse_llm_date(nf.tech_default_end),
+            llm_risk_level=nf.llm_risk_level.value,
+            llm_risk_rationale=nf.llm_risk_rationale,
             final_risk_level=final_risk_level.value,
         )
         self._session.add(row)

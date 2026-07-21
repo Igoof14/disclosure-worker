@@ -244,6 +244,43 @@ class DisclosureCircumstance(Base):
     __table_args__ = (Index("idx_circumstance_message_id", "source_message_id"),)
 
 
+class DisclosureDefault(Base):
+    """Detail-таблица неисполнения обязательств. Всегда ≥ HIGH."""
+
+    __tablename__: str = "disclosure_defaults"
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    company_id: Mapped[int] = mapped_column(
+        Integer,
+        ForeignKey("disclosure_companies.id", ondelete="CASCADE"),
+        nullable=False,
+    )
+    source_message_id: Mapped[str] = mapped_column(String(255), nullable=False)
+    isins: Mapped[list[str]] = mapped_column(ARRAY(String), nullable=False, default=list)
+
+    obligation_type: Mapped[str] = mapped_column(String(30), nullable=False)
+    default_kind: Mapped[str] = mapped_column(String(20), nullable=False)
+    is_partial: Mapped[bool] = mapped_column(Boolean, nullable=False)
+    obligation_amount: Mapped[float | None] = mapped_column(Float, nullable=True)
+    unfulfilled_amount: Mapped[float | None] = mapped_column(Float, nullable=True)
+    currency: Mapped[str | None] = mapped_column(String(10), nullable=True)
+    reason: Mapped[str] = mapped_column(Text, nullable=False)
+    due_date: Mapped[date | None] = mapped_column(Date, nullable=True)
+    planned_fulfillment_date: Mapped[date | None] = mapped_column(Date, nullable=True)
+    tech_default_start: Mapped[date | None] = mapped_column(Date, nullable=True)
+    tech_default_end: Mapped[date | None] = mapped_column(Date, nullable=True)
+
+    llm_risk_level: Mapped[str] = mapped_column(String(20), nullable=False)
+    llm_risk_rationale: Mapped[str] = mapped_column(Text, nullable=False)
+    final_risk_level: Mapped[str] = mapped_column(String(20), nullable=False)
+
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), server_default=func.now(), nullable=False
+    )
+
+    __table_args__ = (Index("idx_default_message_id", "source_message_id"),)
+
+
 class NotificationStatus(enum.Enum):
     """Статус задачи на рассылку."""
 

@@ -10,6 +10,11 @@ from service.handlers.circumstance_schemas import (
     CircumstanceType,
     InitiatorParty,
 )
+from service.handlers.non_fulfillment_schemas import (
+    DefaultKind,
+    NonFulfillment,
+    ObligationType,
+)
 
 # Обстоятельства, которые сами по себе не про кредитный риск эмитента.
 NOISE_TYPES: set[CircumstanceType] = {
@@ -77,3 +82,15 @@ def assess(c: Circumstance) -> RiskLevel:
         base = bump(base, 1)
 
     return max_level(base, c.llm_risk_level)
+
+
+def assess_non_fulfillment(nf: NonFulfillment) -> RiskLevel:
+    """Считает уровень риска для неисполнения обязательств (пол = HIGH)."""
+    if nf.obligation_type == ObligationType.MATURITY:
+        base = RiskLevel.CRITICAL  # дефолт по номиналу = потеря тела
+    elif nf.default_kind == DefaultKind.FULL:
+        base = RiskLevel.CRITICAL  # полный дефолт / cure истёк
+    else:
+        base = RiskLevel.HIGH      # техдефолт по купону/частичному погашению
+
+    return max_level(base, nf.llm_risk_level)

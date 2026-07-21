@@ -7,16 +7,11 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from service.common.llm_client import LLMClient
 from service.common.schemas import DisclosureEventItem, RiskLevel
 from service.config import settings
+from service.handlers.alerting import emit_signal
 from service.handlers.base import NotificationTask
 from service.handlers.circumstance_schemas import CircumstanceDisclosureLLM
 from service.prompts.circumstance import CIRCUMSTANCE_PROMPT
-from service.repository import (
-    CircumstanceRepository,
-    CompanyRepository,
-    NotificationOutboxRepository,
-    RiskSignalRepository,
-    parse_llm_date,
-)
+from service.repository import CircumstanceRepository, CompanyRepository
 from service.risk import rules
 
 logger = logging.getLogger(__name__)
@@ -52,13 +47,9 @@ class CircumstanceHandler:
 
         company_repo = CompanyRepository(session)
         circ_repo = CircumstanceRepository(session)
-        signal_repo = RiskSignalRepository(session)
-        outbox_repo = NotificationOutboxRepository(session)
 
         company = await company_repo.upsert_from_llm(result.issuer)
         isins = [s.isin for s in result.securities if s.isin]
-
-        threshold = RiskLevel(settings.alert_threshold)
 
         primary_detail_id: int | None = None
         primary_level = RiskLevel.NOISE
@@ -97,44 +88,21 @@ class CircumstanceHandler:
         if primary_level == RiskLevel.NOISE or primary_detail_id is None:
             return []
 
-        signal, created = await signal_repo.upsert(
+        task = await emit_signal(
+            session,
             company_id=company.id,
             issuer_inn=result.issuer.inn,
+            issuer_name=result.issuer.full_name,
             source_type=SOURCE_TYPE,
             source_message_id=event.message_id,
             risk_level=primary_level,
-            circumstance_type=primary_type,
+            signal_type=primary_type,
             summary=primary_summary or "",
-            event_date=parse_llm_date(primary_event_date),
+            event_date=primary_event_date,
             detail_table=DETAIL_TABLE,
             detail_id=primary_detail_id,
+            threshold=RiskLevel(settings.alert_threshold),
+            isins=isins,
+            payload_extra={"circumstance_type": primary_type},
         )
-
-        if not (created and rules.meets_threshold(primary_level, threshold)):
-            return []
-
-        outbox_row = await outbox_repo.enqueue_if_absent(
-            alert_key=event.message_id, risk_signal_id=signal.id
-        )
-        if outbox_row is None:
-            return []
-
-        payload = {
-            "alert_key": event.message_id,
-            "risk_signal_id": signal.id,
-            "source_type": SOURCE_TYPE,
-            "issuer_inn": result.issuer.inn,
-            "issuer_name": result.issuer.full_name,
-            "isins": isins,
-            "risk_level": primary_level.value,
-            "circumstance_type": primary_type,
-            "summary": primary_summary or "",
-            "event_date": primary_event_date,
-        }
-        return [
-            NotificationTask(
-                alert_key=event.message_id,
-                outbox_id=outbox_row.id,
-                payload=payload,
-            )
-        ]
+        return [task] if task is not None else []
