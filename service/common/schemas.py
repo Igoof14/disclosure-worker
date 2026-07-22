@@ -63,7 +63,7 @@ class IssuerLLM(BaseModel):
     inn: str
     issuer_code: str
     disclosure_urls: list[str]
-    event_date: str
+    event_date: str | None = None
 
 
 class SecurityIdentificationLLM(BaseModel):

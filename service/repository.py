@@ -273,15 +273,22 @@ class NotificationOutboxRepository:
         await self._session.execute(stmt)
 
 
+_NULL_LIKE_DATES = {"null", "none", "nan", "n/a", "-", "нет", "не указана", "не указано"}
+
+
 def parse_llm_date(value: str | None) -> date | None:
     """Парсит дату из строки LLM в разных распространённых форматах."""
     if not value:
         return None
 
+    value = value.strip()
+    if value.lower() in _NULL_LIKE_DATES:
+        return None
+
     formats = ("%Y-%m-%d", "%d.%m.%Y", "%d/%m/%Y")
     for fmt in formats:
         try:
-            return datetime.strptime(value.strip(), fmt).date()
+            return datetime.strptime(value, fmt).date()
         except ValueError:
             continue
 

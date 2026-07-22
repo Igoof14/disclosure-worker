@@ -119,11 +119,11 @@ class Payment(Base):
     reporting_period_label: Mapped[str | None] = mapped_column(
         String(255), nullable=True, comment="Название отчетного периода"
     )
-    reporting_period_start: Mapped[date] = mapped_column(
-        Date, nullable=False, comment="Начало отчетного периода"
+    reporting_period_start: Mapped[date | None] = mapped_column(
+        Date, nullable=True, comment="Начало отчетного периода"
     )
-    reporting_period_end: Mapped[date] = mapped_column(
-        Date, nullable=False, comment="Конец отчетного периода"
+    reporting_period_end: Mapped[date | None] = mapped_column(
+        Date, nullable=True, comment="Конец отчетного периода"
     )
 
     # --- totals ---
@@ -153,8 +153,8 @@ class Payment(Base):
     )
 
     # --- obligation / fulfillment ---
-    obligation_due_date: Mapped[date] = mapped_column(
-        Date, nullable=False, comment="Дата исполнения обязательства"
+    obligation_due_date: Mapped[date | None] = mapped_column(
+        Date, nullable=True, comment="Дата исполнения обязательства"
     )
     fulfillment_percent: Mapped[float | None] = mapped_column(
         Float, nullable=True, comment="Процент исполнения обязательства"
