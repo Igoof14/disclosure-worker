@@ -11,9 +11,15 @@ from service.common.schemas import (
 class ReportingPeriodLLM(BaseModel):
     """Модель периода выплаты."""
 
-    label: str | None = Field(description="Номер отчетного(купонного) периода")
-    start_date: str = Field(description="Старт отчетного(купонного) периода")
-    end_date: str = Field(description="Конец отчетного(купонного) периода")
+    label: str | None = Field(
+        description="Номер отчетного(купонного) периода, например: 24 (двадцать четвертый) купонный период"
+    )
+    start_date: str = Field(
+        description="Старт отчетного(купонного) периода, например: дата начала купонного периода 22.06.2026"
+    )
+    end_date: str = Field(
+        description="Конец отчетного(купонного) периода, например: дата окончания купонного периода 22.07.2026"
+    )
 
 
 class PaymentPerSecurityLLM(BaseModel):
