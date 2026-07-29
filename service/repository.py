@@ -1,6 +1,6 @@
-from datetime import UTC, date, datetime
+from datetime import UTC, date, datetime, timedelta
 
-from sqlalchemy import select, update
+from sqlalchemy import delete, or_, select, update
 from sqlalchemy.dialects.postgresql import insert as pg_insert
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -9,6 +9,7 @@ from service.handlers.circumstance_schemas import Circumstance
 from service.handlers.non_fulfillment_schemas import NonFulfillment
 from service.handlers.payment_schemas import SecuritiesPaymentDisclosureLLM
 from service.models import (
+    AlertDedupState,
     Company,
     DisclosureCircumstance,
     DisclosureDefault,
@@ -271,6 +272,89 @@ class NotificationOutboxRepository:
             .values(status=NotificationStatus.ENQUEUED, enqueued_at=datetime.now(UTC))
         )
         await self._session.execute(stmt)
+
+
+class AlertDedupRepository:
+    """Репозиторий состояния тем алертов (content-дедуп)."""
+
+    def __init__(self, session: AsyncSession) -> None:
+        """Сохраняет сессию."""
+        self._session = session
+
+    async def claim(
+        self,
+        *,
+        dedup_key: str,
+        risk_rank: int,
+        cooldown_days: int,
+        alert_key: str,
+        issuer_inn: str | None,
+        source_type: str,
+        signal_type: str | None,
+        now: datetime | None = None,
+    ) -> bool:
+        """Пытается занять право на алерт по теме.
+
+        Одним стейтментом, чтобы два параллельных воркера не разослали повтор
+        обоюдно: право получает тот, чей UPDATE прошёл по WHERE.
+
+        Returns:
+            True — алертим (тема новая, эскалация или истёк cooldown);
+            False — подавлено, счётчики темы обновлены.
+
+        """
+        now = now or datetime.now(UTC)
+
+        stmt = pg_insert(AlertDedupState).values(
+            dedup_key=dedup_key,
+            last_risk_rank=risk_rank,
+            last_alerted_at=now,
+            last_alert_key=alert_key,
+            issuer_inn=issuer_inn,
+            source_type=source_type,
+            signal_type=signal_type,
+            last_seen_at=now,
+            seen_count=1,
+            suppressed_count=0,
+        )
+        stmt = stmt.on_conflict_do_update(
+            index_elements=[AlertDedupState.dedup_key],
+            set_={
+                "last_risk_rank": stmt.excluded.last_risk_rank,
+                "last_alerted_at": stmt.excluded.last_alerted_at,
+                "last_alert_key": stmt.excluded.last_alert_key,
+                "last_seen_at": stmt.excluded.last_seen_at,
+                "seen_count": AlertDedupState.seen_count + 1,
+            },
+            where=or_(
+                # Риск вырос — тема заслуживает повторного алерта немедленно.
+                AlertDedupState.last_risk_rank < risk_rank,
+                # Тема тянется дольше cooldown — напоминаем, что не рассосалось.
+                AlertDedupState.last_alerted_at < now - timedelta(days=cooldown_days),
+            ),
+        ).returning(AlertDedupState.id)
+
+        result = await self._session.execute(stmt)
+        if result.scalar_one_or_none() is not None:
+            return True
+
+        # WHERE не прошёл → DO UPDATE не выполнился вовсе, счётчики обновляем сами.
+        await self._session.execute(
+            update(AlertDedupState)
+            .where(AlertDedupState.dedup_key == dedup_key)
+            .values(
+                last_seen_at=now,
+                seen_count=AlertDedupState.seen_count + 1,
+                suppressed_count=AlertDedupState.suppressed_count + 1,
+            )
+        )
+        return False
+
+    async def reset(self, dedup_key: str) -> None:
+        """Забывает тему: обстоятельство устранено, рецидив должен заалертить."""
+        await self._session.execute(
+            delete(AlertDedupState).where(AlertDedupState.dedup_key == dedup_key)
+        )
 
 
 _NULL_LIKE_DATES = {"null", "none", "nan", "n/a", "-", "нет", "не указана", "не указано"}

@@ -56,6 +56,7 @@ class CircumstanceHandler:
         primary_type: str | None = None
         primary_summary: str | None = None
         primary_event_date: str | None = None
+        primary_case_number: str | None = None
 
         for c in result.circumstances:
             final = rules.assess(c)
@@ -83,6 +84,7 @@ class CircumstanceHandler:
                 primary_type = c.circumstance_type.value
                 primary_summary = c.summary
                 primary_event_date = c.event_date
+                primary_case_number = c.court_case_number
 
         # Только шум → активный сигнал не создаём.
         if primary_level == RiskLevel.NOISE or primary_detail_id is None:
@@ -103,6 +105,8 @@ class CircumstanceHandler:
             detail_id=primary_detail_id,
             threshold=RiskLevel(settings.alert_threshold),
             isins=isins,
+            # Разные дела одного эмитента — разные темы, склеивать их нельзя.
+            case_number=primary_case_number,
             payload_extra={"circumstance_type": primary_type},
         )
         return [task] if task is not None else []

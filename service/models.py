@@ -281,6 +281,53 @@ class DisclosureDefault(Base):
     __table_args__ = (Index("idx_default_message_id", "source_message_id"),)
 
 
+class AlertDedupState(Base):
+    """Состояние темы алерта: гасит повторные раскрытия об одном обстоятельстве.
+
+    Одна строка на тему (ключ считает `risk/dedup.py`), а не запрос по истории
+    сигналов: решение «алертить или молчать» — атомарный upsert по `dedup_key`,
+    поэтому параллельные воркеры не пробьют подавление.
+    """
+
+    __tablename__: str = "alert_dedup_state"
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    dedup_key: Mapped[str] = mapped_column(
+        String(64), nullable=False, comment="sha256 темы (см. risk/dedup.build_key)"
+    )
+
+    # Ранг, а не enum: сравнение на эскалацию происходит в SQL внутри
+    # ON CONFLICT ... WHERE, а порядок нативного enum'а Postgres не совпадает
+    # со шкалой RISK_ORDER.
+    last_risk_rank: Mapped[int] = mapped_column(
+        Integer, nullable=False, comment="RISK_ORDER последнего разосланного алерта"
+    )
+    last_alerted_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), nullable=False
+    )
+    last_alert_key: Mapped[str] = mapped_column(
+        String(255), nullable=False, comment="message_id последнего разосланного алерта"
+    )
+
+    # --- наблюдаемость: «почему не пришло» иначе не отладить ---
+    issuer_inn: Mapped[str | None] = mapped_column(String(12), nullable=True)
+    source_type: Mapped[str] = mapped_column(String(50), nullable=False)
+    signal_type: Mapped[str | None] = mapped_column(String(50), nullable=True)
+    first_seen_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), server_default=func.now(), nullable=False
+    )
+    last_seen_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), nullable=False
+    )
+    seen_count: Mapped[int] = mapped_column(Integer, nullable=False, default=1)
+    suppressed_count: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
+
+    __table_args__ = (
+        Index("idx_alert_dedup_inn", "issuer_inn"),
+        UniqueConstraint("dedup_key", name="uq_alert_dedup_state_dedup_key"),
+    )
+
+
 class NotificationStatus(enum.Enum):
     """Статус задачи на рассылку."""
 
