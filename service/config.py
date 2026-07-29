@@ -12,7 +12,19 @@ class Settings(BaseSettings):
     llm_model: str = "gemini-2.5-flash"
 
     # --- Уведомления ---
-    alert_threshold: str = "low"  # минимальный RiskLevel для постановки алерта
+    # Минимальный RiskLevel для постановки алерта. Ниже "low" опускать нельзя:
+    # бот принимает только low/medium/high/critical и отбросит такой payload.
+    alert_threshold: str = "low"
+
+    # Сколько выпусков эмитента показать в рыночном алерте: у получателя нет
+    # портфеля, а у крупного эмитента выпусков десятки — сообщение должно
+    # оставаться читаемым.
+    market_bonds_per_emitter: int = 10
+    # Рыночная аудитория ждёт: держатели получают алерт первыми.
+    bulk_delay_seconds: int = 60
+    # Постановка задач идёт внутри HTTP-запроса /parse, поэтому получателей
+    # разворачиваем параллельно — иначе сотня подписчиков это сотня round-trip'ов.
+    fanout_concurrency: int = 10
 
     # --- Google Cloud Tasks (None → стаб OutboxOnlyQueue) ---
     gcp_tasks_queue: str | None = "bot-alerts"
@@ -21,6 +33,9 @@ class Settings(BaseSettings):
         "https://bot-772435034855.europe-west3.run.app/events/disclosure"
     )
     notify_service_account: str | None = "cloud-tasks-invoker@bond-invest.iam.gserviceaccount.com"
+    # Аудитория OIDC-токена. Бот сверяет `aud` со своим API_AUDIENCE — это базовый
+    # URL сервиса, а не путь эндпоинта, поэтому параметр отдельный от worker_url.
+    notify_token_audience: str | None = "https://bot-772435034855.europe-west3.run.app"
 
     model_config = SettingsConfigDict(
         env_file=".env",

@@ -4,21 +4,48 @@ import asyncio
 import hashlib
 import json
 import logging
-from typing import Protocol
+from dataclasses import dataclass, field
+from datetime import UTC, datetime, timedelta
+from typing import Any, Protocol
 
 from google.api_core.exceptions import AlreadyExists
 from google.cloud import tasks_v2
+from google.protobuf import timestamp_pb2
 
 from service.config import settings
-from service.handlers.base import NotificationTask
+from service.notifications.scope import AlertScope
 
 logger = logging.getLogger(__name__)
+
+
+@dataclass
+class UserNotificationTask:
+    """Задача рассылки одному подписчику.
+
+    ``payload`` — готовый конверт события для бота
+    (``{telegram_id, scope, alerts: [...]}``).
+    """
+
+    telegram_id: int
+    scope: AlertScope
+    alert_key: str
+    payload: dict[str, Any] = field(default_factory=dict)
+
+    @property
+    def task_id(self) -> str:
+        """Детерминированное имя задачи = дедуп на стороне очереди.
+
+        Ключ алерта хэшируем: это message_id раскрытия, в имени задачи он может
+        не пройти по допустимым символам и длине.
+        """
+        digest = hashlib.sha256(self.alert_key.encode()).hexdigest()[:16]
+        return f"disclosure-{self.scope.value}-{self.telegram_id}-{digest}"
 
 
 class NotificationQueue(Protocol):
     """Абстракция очереди рассылки алертов."""
 
-    async def submit(self, task: NotificationTask) -> None:
+    async def submit(self, task: UserNotificationTask) -> None:
         """Ставит задачу рассылки в очередь."""
         ...
 
@@ -29,12 +56,13 @@ class OutboxOnlyQueue:
     Используется, пока не задан gcp_tasks_queue и notify_worker_url.
     """
 
-    async def submit(self, task: NotificationTask) -> None:
+    async def submit(self, task: UserNotificationTask) -> None:
         """Логирует намерение поставить задачу (реальный enqueue отключён)."""
         logger.info(
-            "OutboxOnlyQueue: алерт %s (outbox_id=%s) не отправлен — очередь не настроена",
+            "OutboxOnlyQueue: алерт %s пользователю %s (%s) не отправлен — очередь не настроена",
             task.alert_key,
-            task.outbox_id,
+            task.telegram_id,
+            task.scope.value,
         )
 
 
@@ -49,6 +77,8 @@ class CloudTasksQueue:
         location: str,
         worker_url: str,
         service_account: str | None,
+        token_audience: str | None,
+        bulk_delay_seconds: int,
     ) -> None:
         """Сохраняет параметры очереди; клиент создаётся лениво."""
         self._project = project
@@ -56,15 +86,14 @@ class CloudTasksQueue:
         self._location = location
         self._worker_url = worker_url
         self._service_account = service_account
+        self._token_audience = token_audience or worker_url
+        self._bulk_delay_seconds = bulk_delay_seconds
         self._client: tasks_v2.CloudTasksClient | None = None
 
     def _queue_path(self, client: tasks_v2.CloudTasksClient) -> str:
         return client.queue_path(self._project, self._location, self._queue)
 
-    def _build_task(self, client: tasks_v2.CloudTasksClient, task: NotificationTask) -> dict:
-        # Детерминированное имя = дедуп на стороне очереди (тот же alert_key не
-        # создаст вторую задачу).
-        task_id = hashlib.sha256(task.alert_key.encode()).hexdigest()
+    def _build_task(self, client: tasks_v2.CloudTasksClient, task: UserNotificationTask) -> dict:
         parent = self._queue_path(client)
         http_request: dict = {
             "http_method": tasks_v2.HttpMethod.POST,
@@ -77,19 +106,32 @@ class CloudTasksQueue:
         if self._service_account and self._worker_url.startswith("https://"):
             http_request["oidc_token"] = {
                 "service_account_email": self._service_account,
-                "audience": self._worker_url,
+                # Бот сверяет aud со своим API_AUDIENCE — это базовый URL сервиса,
+                # а не путь эндпоинта.
+                "audience": self._token_audience,
             }
         elif not self._worker_url.startswith("https://"):
             logger.warning(
                 "notify_worker_url не https — задача ставится без OIDC, эндпоинт "
                 "приёмника не аутентифицирован (закрой firewall'ом)"
             )
-        return {
-            "name": f"{parent}/tasks/{task_id}",
+
+        payload: dict[str, Any] = {
+            "name": f"{parent}/tasks/{task.task_id}",
             "http_request": http_request,
         }
 
-    def _create_task_sync(self, task: NotificationTask) -> None:
+        # Рыночная аудитория ждёт: держатели бумаг получают алерт первыми.
+        if task.scope is AlertScope.MARKET and self._bulk_delay_seconds:
+            schedule_time = timestamp_pb2.Timestamp()
+            schedule_time.FromDatetime(
+                datetime.now(UTC) + timedelta(seconds=self._bulk_delay_seconds)
+            )
+            payload["schedule_time"] = schedule_time
+
+        return payload
+
+    def _create_task_sync(self, task: UserNotificationTask) -> None:
         client = self._client
         if client is None:
             client = tasks_v2.CloudTasksClient()
@@ -98,13 +140,22 @@ class CloudTasksQueue:
         try:
             client.create_task(request=request)
         except AlreadyExists:
-            # Идемпотентность: задача с таким alert_key уже поставлена.
-            logger.info("CloudTasks: задача для %s уже существует", task.alert_key)
+            # Идемпотентность: задача этому пользователю по этому алерту уже стоит.
+            logger.info(
+                "CloudTasks: задача %s пользователю %s уже существует",
+                task.alert_key,
+                task.telegram_id,
+            )
 
-    async def submit(self, task: NotificationTask) -> None:
+    async def submit(self, task: UserNotificationTask) -> None:
         """Создаёт HTTP-задачу в Cloud Tasks (не блокирует event loop)."""
         await asyncio.to_thread(self._create_task_sync, task)
-        logger.info("CloudTasks: поставлена задача %s (outbox_id=%s)", task.alert_key, task.outbox_id)
+        logger.info(
+            "CloudTasks: поставлена задача %s пользователю %s (%s)",
+            task.alert_key,
+            task.telegram_id,
+            task.scope.value,
+        )
 
 
 def build_queue() -> NotificationQueue:
@@ -120,6 +171,8 @@ def build_queue() -> NotificationQueue:
             location=settings.gcp_tasks_location or settings.llm_location,
             worker_url=settings.notify_worker_url,
             service_account=settings.notify_service_account,
+            token_audience=settings.notify_token_audience,
+            bulk_delay_seconds=settings.bulk_delay_seconds,
         )
     logger.warning(
         "Cloud Tasks не сконфигурирован (queue=%s, worker_url=%s) — используется стаб OutboxOnlyQueue",

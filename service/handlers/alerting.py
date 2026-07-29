@@ -5,7 +5,7 @@ from typing import Any
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from service.common.schemas import RiskLevel
-from service.handlers.base import NotificationTask
+from service.handlers.base import PendingAlert
 from service.repository import (
     NotificationOutboxRepository,
     RiskSignalRepository,
@@ -31,12 +31,15 @@ async def emit_signal(
     threshold: RiskLevel,
     isins: list[str],
     payload_extra: dict[str, Any] | None = None,
-) -> NotificationTask | None:
+) -> PendingAlert | None:
     """Общий хвост alerting-обработчиков.
 
     Идемпотентно создаёт risk_signal (по source_message_id), при новом сигнале
-    выше порога — ставит строку в outbox и собирает NotificationTask. Возвращает
+    выше порога — ставит строку в outbox и собирает PendingAlert. Возвращает
     None, если сигнал не создан / ниже порога / алерт уже был.
+
+    Порог здесь общесервисный: персональный порог подписчика применяет fan-out,
+    он же добавляет в payload `matched_bonds` — бумаги конкретного получателя.
     """
     signal_repo = RiskSignalRepository(session)
     outbox_repo = NotificationOutboxRepository(session)
@@ -69,7 +72,6 @@ async def emit_signal(
         "source_type": source_type,
         "issuer_inn": issuer_inn,
         "issuer_name": issuer_name,
-        "isins": isins,
         "risk_level": risk_level.value,
         "signal_type": signal_type,
         "summary": summary,
@@ -78,8 +80,11 @@ async def emit_signal(
     if payload_extra:
         payload.update(payload_extra)
 
-    return NotificationTask(
+    return PendingAlert(
         alert_key=source_message_id,
         outbox_id=outbox_row.id,
+        risk_level=risk_level,
+        issuer_inn=issuer_inn,
+        isins=isins,
         payload=payload,
     )

@@ -21,10 +21,13 @@ dependencies = [
 [dependency-groups]
 dev = [
     "pytest>=8.0.0",
+    "pytest-asyncio>=0.24.0",
 ]
 
 [tool.pytest.ini_options]
 pythonpath = ["."]
+# Рассылка асинхронная целиком, отдельная разметка каждого теста ничего не добавляет.
+asyncio_mode = "auto"
 
 [tool.basedpyright]
 include = ["service"]

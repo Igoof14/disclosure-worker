@@ -8,7 +8,7 @@ from service.common.llm_client import LLMClient
 from service.common.schemas import DisclosureEventItem, RiskLevel
 from service.config import settings
 from service.handlers.alerting import emit_signal
-from service.handlers.base import NotificationTask
+from service.handlers.base import PendingAlert
 from service.handlers.circumstance_schemas import CircumstanceDisclosureLLM
 from service.prompts.circumstance import CIRCUMSTANCE_PROMPT
 from service.repository import CircumstanceRepository, CompanyRepository
@@ -29,7 +29,7 @@ class CircumstanceHandler:
 
     async def handle(
         self, event: DisclosureEventItem, session: AsyncSession
-    ) -> list[NotificationTask]:
+    ) -> list[PendingAlert]:
         """Разбирает обстоятельства, считает риск, ставит алерт в outbox.
 
         Один раскрытие = один агрегированный риск-сигнал (по max уровню среди

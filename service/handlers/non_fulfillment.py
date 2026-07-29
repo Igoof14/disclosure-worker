@@ -8,7 +8,7 @@ from service.common.llm_client import LLMClient
 from service.common.schemas import DisclosureEventItem, RiskLevel
 from service.config import settings
 from service.handlers.alerting import emit_signal
-from service.handlers.base import NotificationTask
+from service.handlers.base import PendingAlert
 from service.handlers.non_fulfillment_schemas import NonFulfillmentDisclosureLLM
 from service.prompts.non_fulfillment import NON_FULFILLMENT_PROMPT
 from service.repository import CompanyRepository, DefaultRepository
@@ -29,7 +29,7 @@ class NonFulfillmentHandler:
 
     async def handle(
         self, event: DisclosureEventItem, session: AsyncSession
-    ) -> list[NotificationTask]:
+    ) -> list[PendingAlert]:
         """Разбирает неисполнение, считает риск, ставит алерт в outbox.
 
         Одно раскрытие = один агрегированный риск-сигнал (max по items) =
@@ -56,6 +56,7 @@ class NonFulfillmentHandler:
         primary_obligation: str | None = None
         primary_default_kind: str | None = None
         primary_unfulfilled: float | None = None
+        primary_currency: str | None = None
 
         for nf in result.items:
             final = rules.assess_non_fulfillment(nf)
@@ -73,6 +74,7 @@ class NonFulfillmentHandler:
                 primary_obligation = nf.obligation_type.value
                 primary_default_kind = nf.default_kind.value
                 primary_unfulfilled = nf.unfulfilled_amount
+                primary_currency = nf.currency.value
 
         if primary_detail_id is None:
             return []
@@ -99,6 +101,8 @@ class NonFulfillmentHandler:
                 "obligation_type": primary_obligation,
                 "default_kind": primary_default_kind,
                 "unfulfilled_amount": primary_unfulfilled,
+                # Без валюты бот подписал бы любую сумму рублём.
+                "currency": primary_currency,
             },
         )
         return [task] if task is not None else []
