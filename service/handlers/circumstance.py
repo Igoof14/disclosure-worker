@@ -73,6 +73,8 @@ class CircumstanceHandler:
                 c,
                 company_id=company.id,
                 source_message_id=event.message_id,
+                event_id=event.event_id,
+                event_url=event.event_url,
                 isins=isins,
                 final_risk_level=final,
             )
@@ -97,6 +99,8 @@ class CircumstanceHandler:
             issuer_name=result.issuer.full_name,
             source_type=SOURCE_TYPE,
             source_message_id=event.message_id,
+            event_id=event.event_id,
+            event_url=event.event_url,
             risk_level=primary_level,
             signal_type=primary_type,
             summary=primary_summary or "",

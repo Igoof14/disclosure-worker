@@ -87,6 +87,14 @@ class Payment(Base):
         comment="Ссылка на эмитента",
     )
 
+    # --- источник (событие ленты раскрытий) ---
+    event_id: Mapped[str | None] = mapped_column(
+        String(255), nullable=True, comment="id события в ленте раскрытий"
+    )
+    event_url: Mapped[str | None] = mapped_column(
+        Text, nullable=True, comment="Ссылка на раскрытие в ленте"
+    )
+
     # --- issuer (часть данных эмитента на момент конкретного события) ---
     inn: Mapped[str | None] = mapped_column(String(50), nullable=True, comment="ИНН")
     event_date: Mapped[date | None] = mapped_column(
@@ -169,7 +177,9 @@ class Payment(Base):
 class RiskSignal(Base):
     """Нормализованный риск-сигнал (единая точка для всех типов раскрытий)."""
 
-    __tablename__: str = "risk_signals"
+    # Индекс и констрейнт ниже названы по старому имени таблицы: RENAME в Postgres
+    # их не переименовывает, модель должна совпадать с фактической базой.
+    __tablename__: str = "disclosure_risk_signals"
 
     id: Mapped[int] = mapped_column(primary_key=True)
     company_id: Mapped[int] = mapped_column(
@@ -220,6 +230,12 @@ class DisclosureCircumstance(Base):
         nullable=False,
     )
     source_message_id: Mapped[str] = mapped_column(String(255), nullable=False)
+    event_id: Mapped[str | None] = mapped_column(
+        String(255), nullable=True, comment="id события в ленте раскрытий"
+    )
+    event_url: Mapped[str | None] = mapped_column(
+        Text, nullable=True, comment="Ссылка на раскрытие в ленте"
+    )
     isins: Mapped[list[str]] = mapped_column(ARRAY(String), nullable=False, default=list)
 
     circumstance_type: Mapped[str] = mapped_column(String(50), nullable=False)
@@ -256,6 +272,12 @@ class DisclosureDefault(Base):
         nullable=False,
     )
     source_message_id: Mapped[str] = mapped_column(String(255), nullable=False)
+    event_id: Mapped[str | None] = mapped_column(
+        String(255), nullable=True, comment="id события в ленте раскрытий"
+    )
+    event_url: Mapped[str | None] = mapped_column(
+        Text, nullable=True, comment="Ссылка на раскрытие в ленте"
+    )
     isins: Mapped[list[str]] = mapped_column(ARRAY(String), nullable=False, default=list)
 
     obligation_type: Mapped[str] = mapped_column(String(30), nullable=False)
@@ -346,7 +368,7 @@ class NotificationOutbox(Base):
     alert_key: Mapped[str] = mapped_column(String(255), nullable=False)
     risk_signal_id: Mapped[int] = mapped_column(
         Integer,
-        ForeignKey("risk_signals.id", ondelete="CASCADE"),
+        ForeignKey("disclosure_risk_signals.id", ondelete="CASCADE"),
         nullable=False,
     )
     status: Mapped[NotificationStatus] = mapped_column(

@@ -50,7 +50,12 @@ class PaymentHandler:
                 companies_cache[inn] = await company_repo.upsert_from_llm(item.issuer)
             company = companies_cache[inn]
             payments_to_save.append(
-                payment_repo.build_from_llm(item, company_id=company.id)
+                payment_repo.build_from_llm(
+                    item,
+                    company_id=company.id,
+                    event_id=event.event_id,
+                    event_url=event.event_url,
+                )
             )
 
         await payment_repo.save_many(payments_to_save)

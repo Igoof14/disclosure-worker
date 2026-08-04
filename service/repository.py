@@ -72,7 +72,14 @@ class PaymentRepository:
         """Сохраняет сессию."""
         self._session = session
 
-    def build_from_llm(self, payment: SecuritiesPaymentDisclosureLLM, company_id: int) -> Payment:
+    def build_from_llm(
+        self,
+        payment: SecuritiesPaymentDisclosureLLM,
+        company_id: int,
+        *,
+        event_id: str | None = None,
+        event_url: str | None = None,
+    ) -> Payment:
         """Собирает ORM-объект Payment из LLM-схемы. Без flush/commit."""
         issuer = payment.issuer
         securities = payment.securities
@@ -81,6 +88,8 @@ class PaymentRepository:
 
         return Payment(
             company_id=company_id,
+            event_id=event_id,
+            event_url=event_url,
             inn=issuer.inn,
             event_date=parse_llm_date(issuer.event_date),
             registration_number=securities.registration_number,
@@ -120,6 +129,8 @@ class CircumstanceRepository:
         *,
         company_id: int,
         source_message_id: str,
+        event_id: str | None = None,
+        event_url: str | None = None,
         isins: list[str],
         final_risk_level: RiskLevel,
     ) -> DisclosureCircumstance:
@@ -127,6 +138,8 @@ class CircumstanceRepository:
         row = DisclosureCircumstance(
             company_id=company_id,
             source_message_id=source_message_id,
+            event_id=event_id,
+            event_url=event_url,
             isins=isins,
             circumstance_type=circumstance.circumstance_type.value,
             summary=circumstance.summary,
@@ -160,6 +173,8 @@ class DefaultRepository:
         *,
         company_id: int,
         source_message_id: str,
+        event_id: str | None = None,
+        event_url: str | None = None,
         isins: list[str],
         final_risk_level: RiskLevel,
     ) -> DisclosureDefault:
@@ -167,6 +182,8 @@ class DefaultRepository:
         row = DisclosureDefault(
             company_id=company_id,
             source_message_id=source_message_id,
+            event_id=event_id,
+            event_url=event_url,
             isins=isins,
             obligation_type=nf.obligation_type.value,
             default_kind=nf.default_kind.value,

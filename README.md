@@ -55,6 +55,8 @@
   "alerts": [{
     "alert_key": "message-id-раскрытия",
     "risk_signal_id": 7,
+    "event_id": "id-события-в-ленте",
+    "event_url": "https://www.e-disclosure.ru/portal/event.aspx?EventId=...",
     "source_type": "circumstance",
     "signal_type": "bankruptcy_filing",
     "risk_level": "high",
@@ -78,7 +80,7 @@
 
 Три слоя, каждый ловит свой сценарий повтора:
 
-1. `risk_signals.source_message_id` UNIQUE — повторный разбор не создаёт сигнал.
+1. `disclosure_risk_signals.source_message_id` UNIQUE — повторный разбор не создаёт сигнал.
 2. `notification_outbox.alert_key` UNIQUE — раскрытие разворачивается на
    получателей ровно один раз.
 3. Детерминированное имя задачи `disclosure-{scope}-{telegram_id}-{hash}` —
@@ -95,3 +97,14 @@ uv run uvicorn main:app --reload
 
 `local_test_circumstance.py` и `local_test_non_fulfillment.py` гоняют тексты из
 `texts/` через живой LLM в обход БД и очереди.
+
+### Схема БД
+
+Alembic нет: на старте `create_tables()` зовёт `metadata.create_all`, который
+создаёт только **отсутствующие** таблицы и `ALTER` не делает. Любое изменение
+существующей таблицы — правка модели **плюс** SQL-скрипт в `migrations/`,
+применяемый вручную до деплоя:
+
+```bash
+psql "$DATABASE_URL" -f migrations/001_event_fields.sql
+```

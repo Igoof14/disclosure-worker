@@ -27,6 +27,8 @@ async def emit_signal(
     issuer_name: str,
     source_type: str,
     source_message_id: str,
+    event_id: str | None = None,
+    event_url: str | None = None,
     risk_level: RiskLevel,
     signal_type: str | None,
     summary: str,
@@ -111,6 +113,8 @@ async def emit_signal(
     payload: dict[str, Any] = {
         "alert_key": source_message_id,
         "risk_signal_id": signal.id,
+        "event_id": event_id,
+        "event_url": event_url,
         "source_type": source_type,
         "issuer_inn": issuer_inn,
         "issuer_name": issuer_name,

@@ -9,6 +9,8 @@ class DisclosureEventItem(BaseModel):
 
     published_at: datetime
     message_id: str
+    event_id: str | None = None
+    event_url: str | None = None
     company: str
     event_type: str
     isin_codes: list
