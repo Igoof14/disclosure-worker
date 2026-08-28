@@ -1,21 +1,29 @@
 """Кому адресовать алерт о раскрытии.
 
-Таблицы здесь чужие: `disclosure_alert_settings` и `bot_users` ведёт
-`bondelo-backend`, `user_bonds` — `users_bonds`, `moex_bonds`/`moex_emitters` —
+Таблицы здесь чужие: `user_bonds` ведёт `users_bonds`, `moex_bonds`/`moex_emitters` —
 импортёры MOEX. Поэтому только сырой SQL, без ORM-моделей — как в
 `fns-monitoring/fns_monitoring/repository.py`.
 
+Подписки и признак токена сюда не приходят: `disclosure_alert_settings`, `bot_users`
+и `broker_tokens` принадлежат `bondelo-backend` и читаются через его API — см.
+`service/backend_client.py`. Здесь остаётся только матчинг по портфелю.
+
 Две непересекающиеся аудитории: держатели бумаг эмитента (есть токен → есть
 строки в `user_bonds`) и подписчики без токена, которым идут все эмитенты подряд.
+Непересечение обеспечивает backend одним признаком `has_token`, а не два запроса
+с независимыми условиями, как было раньше.
 """
 
 from __future__ import annotations
 
 import logging
+from collections.abc import Sequence
 from dataclasses import dataclass, field
 
 from sqlalchemy import text
 from sqlalchemy.ext.asyncio import AsyncSession
+
+from service.backend_client import DisclosureSubscriber
 
 logger = logging.getLogger(__name__)
 
@@ -44,47 +52,26 @@ class Recipient:
 # Держатели: матчим и по ISIN из раскрытия, и по ИНН эмитента. ISIN-ы извлекает
 # LLM, и они покрывают не все выпуски эмитента — совпадение по ИНН добирает
 # остальные (так же делает rating-monitoring).
+#
+# :bot_user_ids — подписчики с токеном, из API backend'а. Это `bot_users.id`, на
+# который ссылается `user_bonds`; собственной проверки токена здесь больше нет.
 _HOLDERS_QUERY = text("""
     SELECT DISTINCT
-        s.telegram_id,
-        s.min_risk_level,
+        ub.bot_user_id,
         b.isin,
         COALESCE(b.shortname, b.name, b.secid) AS bond_name
-    FROM disclosure_alert_settings s
-    JOIN bot_users u ON u.telegram_id = s.telegram_id
-    JOIN user_bonds ub ON ub.bot_user_id = u.id
+    FROM user_bonds ub
     JOIN moex_bonds b ON b.isin = ub.isin OR b.secid = ub.ticker
     LEFT JOIN moex_emitters e ON e.emitter_id = b.emitter_id
-    WHERE s.alerts_enabled IS TRUE
-      AND u.is_active IS TRUE
-      -- Токен обязателен, хотя строки в user_bonds уже подразумевают портфель:
-      -- при снятии токена бэкенд только обнуляет tinvest_token, а user_bonds
-      -- остаются до следующей синхронизации. Без этого условия такой
-      -- пользователь попал бы и сюда, и в рыночную аудиторию — два сообщения
-      -- об одном раскрытии (имена задач разные, очередь их не схлопнет).
-      AND COALESCE(u.tinvest_token, '') <> ''
+    WHERE ub.bot_user_id = ANY(:bot_user_ids)
       -- Отдельная проверка на NULL не нужна: сравнение с NULL даёт NULL,
       -- то есть строка не проходит. Явное `:inn IS NOT NULL` ломает вывод
       -- типа параметра в asyncpg (AmbiguousParameterError).
       AND (b.isin = ANY(:isins) OR e.inn = :inn)
-    ORDER BY s.telegram_id, bond_name
+    ORDER BY ub.bot_user_id, bond_name
 """)
 
 
-_MARKET_SUBSCRIBERS_QUERY = text("""
-    SELECT s.telegram_id, s.min_risk_level
-    FROM disclosure_alert_settings s
-    JOIN bot_users u ON u.telegram_id = s.telegram_id
-    WHERE s.alerts_enabled IS TRUE
-      AND u.is_active IS TRUE
-      -- Пустая строка — легаси-маркер отсутствия токена.
-      AND COALESCE(u.tinvest_token, '') = ''
-    ORDER BY s.telegram_id
-""")
-
-
-# Выпуски эмитента для рыночного алерта: портфеля у получателя нет, поэтому
-# вместо «ваших бумаг» показываем, каких выпусков касается раскрытие.
 _EMITTER_BONDS_QUERY = text("""
     SELECT DISTINCT
         b.isin,
@@ -104,30 +91,38 @@ class RecipientRepository:
         """Работает в переданной сессии (после коммита разбора)."""
         self._session = session
 
-    async def list_holders(self, *, issuer_inn: str | None, isins: list[str]) -> list[Recipient]:
-        """Подписчики, у которых в портфеле есть бумаги этого эмитента."""
+    async def list_holders(
+        self, *, issuer_inn: str | None, isins: list[str], subscribers: Sequence[DisclosureSubscriber]
+    ) -> list[Recipient]:
+        """Подписчики, у которых в портфеле есть бумаги этого эмитента.
+
+        Args:
+            issuer_inn: ИНН эмитента раскрытия.
+            isins: ISIN-ы, извлечённые из раскрытия.
+            subscribers: Подписчики с подключённым токеном, из API backend'а —
+                они же задают круг пользователей в запросе и приносят свой порог.
+
+        """
+        if not subscribers:
+            return []
+
+        by_bot_user_id = {row.bot_user_id: row for row in subscribers}
         result = await self._session.execute(
-            _HOLDERS_QUERY, {"inn": issuer_inn, "isins": isins}
+            _HOLDERS_QUERY,
+            {"inn": issuer_inn, "isins": isins, "bot_user_ids": list(by_bot_user_id)},
         )
 
         holders: dict[int, Recipient] = {}
-        for telegram_id, min_risk_level, isin, bond_name in result:
+        for bot_user_id, isin, bond_name in result:
+            subscriber = by_bot_user_id[bot_user_id]
             recipient = holders.setdefault(
-                telegram_id, Recipient(telegram_id, min_risk_level)
+                subscriber.telegram_id,
+                Recipient(subscriber.telegram_id, subscriber.min_risk_level),
             )
             recipient.bonds.append(MatchedBond(isin=isin, name=bond_name))
 
         logger.info("Держателей бумаг эмитента: %d", len(holders))
         return list(holders.values())
-
-    async def list_market_subscribers(self) -> list[Recipient]:
-        """Подписчики без токена — аудитория «весь рынок».
-
-        Аудитории не пересекаются по построению: здесь токена нет, в
-        :meth:`list_holders` он обязателен.
-        """
-        result = await self._session.execute(_MARKET_SUBSCRIBERS_QUERY)
-        return [Recipient(telegram_id, min_risk_level) for telegram_id, min_risk_level in result]
 
     async def list_emitter_bonds(
         self, *, issuer_inn: str | None, isins: list[str], limit: int

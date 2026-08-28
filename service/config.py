@@ -6,6 +6,15 @@ class Settings(BaseSettings):
 
     database_url: str
 
+    # Внутреннее API bondelo-backend: аудитории алертов. Таблицы `bot_users`,
+    # `broker_tokens` и `*_alert_settings` принадлежат backend'у, и сервис читает их
+    # только отсюда — см. backend_client.py.
+    backend_base_url: str = "https://backend-772435034855.europe-west3.run.app"
+    # Аудитория OIDC-токена; совпадает с базовым URL. Пустая строка — запрос без
+    # авторизации, для локального backend'а с APP_ENV=local.
+    backend_audience: str = "https://backend-772435034855.europe-west3.run.app"
+    backend_timeout_seconds: float = 10.0
+
     # --- LLM ---
     llm_project: str = "bond-invest"
     llm_location: str = "global"  # global-эндпоинт: больший пул DSQ, меньше 429

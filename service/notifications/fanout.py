@@ -12,6 +12,7 @@ import logging
 
 from sqlalchemy.ext.asyncio import async_sessionmaker
 
+from service.backend_client import BackendClient
 from service.common.schemas import RiskLevel
 from service.config import settings
 from service.database import session_scope
@@ -79,12 +80,29 @@ class AlertDispatcher:
 
     async def _build_tasks(self, alert: PendingAlert) -> list[UserNotificationTask]:
         """Собирает задачи по обеим аудиториям с учётом персональных порогов."""
+        # Подписки, пороги и признак токена — из backend'а: `disclosure_alert_settings`,
+        # `bot_users` и `broker_tokens` принадлежат ему. Обе аудитории приезжают одним
+        # ответом, поэтому пересечься и продублировать алерт они не могут.
+        async with BackendClient(
+            settings.backend_base_url,
+            settings.backend_audience,
+            timeout=settings.backend_timeout_seconds,
+        ) as api:
+            subscribers = await api.disclosure_audience()
+
+        market = [
+            Recipient(row.telegram_id, row.min_risk_level)
+            for row in subscribers
+            if not row.has_token
+        ]
+
         async with session_scope(self._session_factory) as session:
             repo = RecipientRepository(session)
             holders = await repo.list_holders(
-                issuer_inn=alert.issuer_inn, isins=alert.isins
+                issuer_inn=alert.issuer_inn,
+                isins=alert.isins,
+                subscribers=[row for row in subscribers if row.has_token],
             )
-            market = await repo.list_market_subscribers()
             market_bonds = (
                 await repo.list_emitter_bonds(
                     issuer_inn=alert.issuer_inn,
